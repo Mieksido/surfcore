@@ -2,7 +2,7 @@
   "name": "surfcore",
   "version": "0.8.10-pre-release.1",
   "private": true,
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "surfcoreReleaseRepository": "Mieksido/surfcore",
   "description": "SurfCore: clean kernel + frozen runtime adapter + one-package host/UI.",
   "type": "module",
