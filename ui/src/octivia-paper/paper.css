@@ -1,0 +1,119 @@
+:scope {width:100%;height:100%;display:grid;place-items:center}
+.paperDialog :is(button,input,select) {font:inherit} button {cursor:pointer} button:disabled {opacity:.4;cursor:default}
+button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible {outline:3px solid #725c8a;outline-offset:2px}
+.launch {position:fixed;bottom:clamp(18px,5vh,40px);left:clamp(12px,2vw,32px);width:clamp(72px,9vw,124px);border:0;background:none}
+.launch img {width:100%;display:block;filter:drop-shadow(0 3px 5px #30263c66)}
+#stage {animation:arrive .44s cubic-bezier(.16,.76,.2,1) both}
+#stage.leaving {animation:depart .25s ease-in both;pointer-events:none}
+@keyframes arrive {from {transform:translateX(-103vw)} to {transform:translateX(0)}}
+@keyframes depart {from {transform:translateX(0)} to {transform:translateX(-103vw)}}
+@media(prefers-reduced-motion:reduce){#stage,#stage.leaving{animation-duration:1ms}}
+.closeHint {position:absolute;left:63%;top:13.3%;transform:rotate(-7deg);font:600 1.17cqw/1.45 KaiTi,serif;color:#6a5149;border-bottom:1px dotted #997b62;z-index:4}
+#leftPage .leaf-titles,#rightPage .leaf-titles,.pgHit {display:flex;flex-direction:column;padding:0}
+.leaf-titles span,.leaf-hit {flex:1;min-height:0}
+.leaf-titles span {display:grid;place-items:center;font:600 clamp(12px,2cqw,36px)/1.4 KaiTi,serif;color:#59445a}
+.leaf-hit {width:100%;padding:0;border:0;background:transparent;cursor:zoom-in}
+.paperDialog {margin:auto;border:0;background:transparent;color:#423431;width:min(92vw,calc(89dvh * .76),720px);height:auto;max-height:96dvh;max-width:96vw;overflow:visible;aspect-ratio:764/988;filter:drop-shadow(0 16px 25px #34293650)}
+.paperDialog::backdrop {background:#27213382;backdrop-filter:blur(3px)}
+.paperDialog[open]{display:flex}.paperSkin{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.paperInner{position:relative;width:100%;margin:9% 10% 10%;display:flex;flex-direction:column;min-height:0;font:clamp(14px,1.8vh,19px)/1.65 'Microsoft YaHei',sans-serif}
+.usageNotice {flex:none;margin:0 0 .5em;color:#59445a;font:700 clamp(18px,2.9vh,32px)/1.35 KaiTi,serif;text-wrap:balance}
+.coverNotice {position:absolute;inset:4% 5% auto;text-align:center;font-size:1.85cqw;pointer-events:none}
+.paperHead {flex:none}.paperHead small {color:#805b65;letter-spacing:.1em}.paperHead h1 {font:700 clamp(23px,3.7vh,42px)/1.35 KaiTi,serif;padding:.1em 0 .27em;color:#4b393e}.paperHead {border-bottom:1px solid #ac9384}.paperHead button {float:right}
+.paperBody {min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:.85em .35em .8em 0;scrollbar-color:#ba9fa0 transparent}.paperBody:not(.dutiesBody) h3,.paperBody:not(.dutiesBody) h4 {font:700 1.1em/1.55 KaiTi,serif;margin:.65em 0 .35em}.paperBody:not(.dutiesBody) p,.paperBody:not(.dutiesBody) li {margin:.45em 0 .8em}.paperBody:not(.dutiesBody) ol {padding-left:1.6em}
+.paperBody .sc-maid-reader ol.sc-usage-lines {list-style:none;padding-left:0}
+.sc-maid-reader .sc-usage-lines li {padding-left:12px}
+.sc-maid-reader .sc-usage-lines li::before {content:none}
+.paperInner :is(button,select,input):not(.dutiesBody *) {color:#564149;background:#fffaf2cc;border:1px solid #b9a28f;border-radius:5px;padding:.25em .55em}.paperInner button:not(.dutiesBody *):hover:enabled {background:#efe2d2}.paperBody:not(.dutiesBody) details {border-block:1px dotted #b9a395;margin:.6em 0;padding:.4em 0}.paperBody:not(.dutiesBody) summary {cursor:pointer;color:#734d62;font-weight:600}.paperBody:not(.dutiesBody) button,.paperBody:not(.dutiesBody) select,.paperBody:not(.dutiesBody) input {margin:.18em}.sc-maid-versions dl>div {display:flex;justify-content:space-between;border-bottom:1px dotted #b9a395;padding:.4em 0}.sc-maid-versions dd{margin-left:.6em}
+.paperAvs {display:grid;grid-template-columns:repeat(3,1fr);gap:.25em}.paperAvs img{display:block;width:100%}.paperAvs [aria-pressed=true]{outline:2px solid #8a667f}.notePhoto{width:36%;float:left;transform:rotate(-4deg);margin:.4em 1em .5em .2em;border:.3em solid #fffdf4;box-shadow:0 2px 6px #684e4533}.sc-maid-art-viewport{height:38vh;overflow:auto;container-type:size;overscroll-behavior:contain}.sc-maid-art-sheet{width:max-content;min-width:100%;min-height:100%;display:grid;place-items:center;touch-action:none}.sc-maid-art-sheet img{max-width:none}.sc-maid-art-tools{display:flex;justify-content:space-between;align-items:center}
+@media(max-width:580px){.paperDialog{width:min(96vw,calc(92dvh * .82));aspect-ratio:.76}.paperInner{margin:9% 8% 10%}.closeHint{font-size:1.7cqw}}
+
+.paperDialog[open] {transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+/* Mounted overlays start from the handoff's closed pose. */
+@starting-style {
+  #ntOv.show,#viewer.show {opacity:0}
+  .paperDialog[open],#ntOv.show #ntBig {transform:rotate(-7.5deg) scale(.4)}
+  #viewer.show #vView {transform:scale(.94)}
+  .avPick.show {opacity:0;transform:translateY(1cqw) scale(.96)}
+}
+
+#leftPage .leaf-titles {position:absolute;inset:0;display:grid;place-items:center;padding:0!important}
+#leftPage .usage-title {writing-mode:vertical-rl;text-orientation:upright;letter-spacing:.35em;font-size:clamp(22px,4.2cqw,70px);font-weight:700;color:#463c61}
+#rightPage .leaf-titles {position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;padding:8cqw 0!important}
+#rightPage .leaf-entry {display:grid;place-items:center;width:100%;font-size:clamp(18px,2.7cqw,48px);font-weight:700;color:#463c61}
+
+/* Project the original photographed tablet onto a 1040 × 780 landscape plane. */
+.communityPad {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(94vw, calc((100dvh - 80px) * 4 / 3));
+  height: min(70.5vw, calc(100dvh - 80px));
+  max-width: none;
+  max-height: none;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.communityPad::backdrop {background: rgb(28 25 43 / .72); backdrop-filter: blur(5px)}
+:scope:has(.communityPad[open]) #pnR {visibility: hidden}
+.padShell {position: absolute; inset: 0; overflow: hidden; border-radius: 4%; filter: drop-shadow(0 10px 14px #16132370)}
+/* Trace inside the photographed bezel on its original 2640 × 1488 canvas.
+   Both poses use the same contour before their hover or perspective transform. */
+#pnR img:is([data-art="community-pad.png"], [data-art="developer-pad.png"], [data-art="about-pad.png"]),
+.padArtwork img {
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2640 1488'%3E%3Cpath d='M1417 229 L2127 140 Q2179 133 2191 178 L2414 1058 Q2427 1117 2362 1127 L1604 1240 Q1546 1248 1536 1197 L1368 295 Q1359 239 1417 229Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+#pnR img[data-art="notice-pad.png"], .padArtwork img[data-art="notice-pad.png"] {
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2640 1488'%3E%3Cpath transform='matrix(1.00761 -.00551 .01045 1.00568 -6.46137 7.67063)' d='M1417 229 L2127 140 Q2179 133 2191 178 L2414 1058 Q2427 1117 2362 1127 L1604 1240 Q1546 1248 1536 1197 L1368 295 Q1359 239 1417 229Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+.padArtwork {width: 1040px; height: 780px; transform-origin: top left; transform: scale(var(--pad-scale)); pointer-events: none}
+.padArtwork img {
+  display: block;
+  width: 2640px;
+  height: 1488px;
+  max-width: none;
+  transform-origin: top left;
+  /* Source corners clockwise from the landscape top left: (2185,130), (2435,1117), (1542,1254), (1353,233). */
+  transform: matrix3d(.132613024,-.904464298,0,-.0000178695653,1.07120423,.2290943,0,.0000823675378,0,0,1,0,-429.016008,1946.472233,0,1) var(--source-alignment, matrix(1,0,0,1,0,0));
+}
+/* Register the announcement bezel with the landscape projection. */
+.padArtwork img[data-art="notice-pad.png"] {--source-alignment: matrix(.992378,.00544,-.010314,.994297,6.50823,-7.59315)}
+.padSite {position: absolute; inset: 3%; width: 94%; height: 94%; border: 0; border-radius: 2%; background: #101526}
+.padLocal {box-sizing:border-box;display:flex;flex-direction:column;padding:clamp(14px,3vw,38px);color:#deebf7;background:#101b2b;font:clamp(14px,1.5vw,19px)/1.7 "Microsoft YaHei",sans-serif;color-scheme:dark}
+.padLocal h1 {margin:0 0 .65em;padding-bottom:.4em;border-bottom:1px solid #486480;color:#edf6ff;font-size:1.45em}
+.padLocalBody {min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#63829e transparent;padding-right:.65em;overflow-wrap:anywhere}
+.padLocalBody :is(p,li) {margin:0 0 .85em}.padLocalBody h3 {font-size:1.12em;color:#abdff6}
+.padLocalBody :is(button,select,input) {font:inherit;color:#d8eeff;background:#192e42;border:1px solid #51728b;border-radius:6px;padding:.25em .65em}
+.padLocalBody button:enabled:hover {background:#29485f}.padLocalBody :focus-visible {outline:2px solid #9ddfff;outline-offset:2px}
+.padBack {position: absolute; right: 0; bottom: calc(100% + 3px); width: 32px; height: 32px; border: 1px solid #9994aa; border-radius: 50%; background: #222336; color: #fffaf3; font: 22px/1 sans-serif}
+
+.communityPad.returning::backdrop {opacity: 0; transition: opacity 450ms ease-in-out}
+.communityPad.returning .padBack {visibility: hidden}
+.communityPad.returning .padSite {visibility: hidden; pointer-events: none}
+
+.padSiteLoading {display: grid; place-items: center; background: radial-gradient(ellipse at bottom right, #22254c, #101526 72%)}
+
+.padLoading {display: inline-flex; align-items: center; gap: .75em; color: #eff9ff}
+.padLoading::before {
+  content: '';
+  width: 1.1em;
+  height: 1.1em;
+  border: 2px solid #455477;
+  border-top-color: #a1d7e4;
+  border-radius: 50%;
+  animation: padLoadingSpin .85s linear infinite;
+}
+@keyframes padLoadingSpin {to {transform: rotate(1turn)}}
+@media (prefers-reduced-motion: reduce) {.padLoading::before {animation: none}}
+
+.tab.resourceBookmark{
+  --r:-8deg; --ty:1.3cqw; --fs:1.31cqw; --fg:#483018;
+  z-index:7; opacity:1; font-weight:900; letter-spacing:.12cqw;
+}
+.resourceBookmark span{-webkit-text-stroke:.025em currentColor}
+.resourceBookmark:focus-visible{outline:2px solid #775d85;outline-offset:2px}
+.paperBody .sc-resource-links li{border-color:#c7b49f}.paperBody .sc-resource-actions .sc-btn{background:#fff9ef;border:1px solid #ae9986;border-radius:.4em;padding:.35em .65em;color:#514155;font:inherit;font-size:.9em;cursor:pointer}
+.paperBody .sc-resource-actions .sc-btn:hover,.paperBody .sc-resource-actions .sc-btn:focus-visible{background:#eee3d4;color:#382d40}

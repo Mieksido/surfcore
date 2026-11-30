@@ -1,0 +1,32 @@
+{
+  "name": "surfcore",
+  "version": "0.8.10-pre-release.1",
+  "private": true,
+  "license": "MIT",
+  "surfcoreReleaseRepository": "Mieksido/surfcore",
+  "description": "SurfCore: clean kernel + frozen runtime adapter + one-package host/UI.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./ui/locale/*.json",
+    "./icon": "./ui/icon.svg"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "build:ui": "node ui/build.mjs --root ."
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}
