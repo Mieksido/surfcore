@@ -1,0 +1,79 @@
+{
+  "version": 2,
+  "playbackRate": 1,
+  "loopCrossfadeMs": 0,
+  "scenes": [
+    {
+      "scene": "home",
+      "loopCrossfadeMs": 0,
+      "file": "home.mp4",
+      "sourceSha256": "3633b017b6146dd854bf0c913dc86ae57907041c8b6e0d90fc8b0726dd185155",
+      "sha256": "45b6d388ee11eb18499242dc03b748be575e85df05705d482627721f54de741b",
+      "bytes": 3272292,
+      "duration": 5.041666666666667,
+      "width": 1112,
+      "height": 834,
+      "frames": 121,
+      "fps": 24,
+      "playbackRate": 1
+    },
+    {
+      "scene": "kernel",
+      "loopCrossfadeMs": 0,
+      "file": "kernel.mp4",
+      "sourceSha256": "2539d5caa9e79313c12393f8c78dcbfe98fef58a69be33649c805f4d2d825891",
+      "sha256": "9fa6e74c0707d51bf01a55bbd32b5c6f141ca08f8e1c37a5db70aff800dceb6b",
+      "bytes": 3658550,
+      "duration": 5.041666666666667,
+      "width": 1112,
+      "height": 834,
+      "frames": 121,
+      "fps": 24,
+      "playbackRate": 1
+    },
+    {
+      "scene": "extensions",
+      "loopCrossfadeMs": 0,
+      "file": "extensions.mp4",
+      "sourceSha256": "cf7c36bd702a46c4a48a1c626293815ed595c7c3eaeaa20204033e8a5b932066",
+      "sha256": "641f0b5cc5bd150f412d84509c007859eca14676171667b8194ebfa5e0c9013a",
+      "bytes": 2728898,
+      "duration": 5.041666666666667,
+      "width": 1112,
+      "height": 834,
+      "frames": 121,
+      "fps": 24,
+      "playbackRate": 1
+    }
+  ],
+  "actions": [
+    {
+      "scene": "home-action-1",
+      "loopCrossfadeMs": 0,
+      "file": "home-action-1.mp4",
+      "sourceSha256": "ec7627ed220d189739b792ace5b34706fd38c12cffce5a8fc56e082bb161b7ae",
+      "sha256": "96ed25e63af22d7460dbf1f4c27e841adeb9da102576f833ccb36a0e1075c682",
+      "bytes": 2881086,
+      "duration": 4.041666666666667,
+      "width": 1112,
+      "height": 834,
+      "frames": 97,
+      "fps": 24,
+      "playbackRate": 1
+    },
+    {
+      "scene": "home-action-2",
+      "loopCrossfadeMs": 0,
+      "file": "home-action-2.mp4",
+      "sourceSha256": "4f52adb9bee71d25299127dd19b9d219ddbb952a5914f33e9f3c98f81802c3fb",
+      "sha256": "04489f58700c7e2bc802b87f8bea054e8b6288e4ac7747a8f47a8d5b3788b53f",
+      "bytes": 2721777,
+      "duration": 4.041666666666667,
+      "width": 1112,
+      "height": 834,
+      "frames": 97,
+      "fps": 24,
+      "playbackRate": 1
+    }
+  ]
+}

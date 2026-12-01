@@ -38,6 +38,17 @@ export function similarity(a, b) {
   return inter / (A.size + B.size - inter);
 }
 
+// 管理检索与对话读取共用这条规则，不能只凭残留 values 就把失败槽当作有效索引。
+function matchIndex(index, text, probe, vector) {
+  const semantic = index?.status === 'ready' && Array.isArray(vector)
+    && Array.isArray(index.values) && vector.length === index.values.length
+    && (index.dim == null || index.dim === index.values.length)
+    && cosineSimilarity(vector, vector) > 0 && cosineSimilarity(index.values, index.values) > 0;
+  return semantic
+    ? { sim: cosineSimilarity(vector, index.values), retrieval: 'semantic' }
+    : { sim: probe ? similarity(probe, text) : 0, retrieval: probe || vector ? 'keyword' : 'recent' };
+}
+
 /**
  * 向量记忆库（与叙事记忆**同级**的独立存储）。
  * 入库时各写一份：这里存"向量视角的记录"；读取时由 memory.mode 决定要不要用它。
@@ -91,7 +102,9 @@ export function createVectorStore({ now = () => Date.now(), modelSpace = 'defaul
     pending({ space = activeSpace, limit = 8, includeFailed = true } = {}) {
       const s = normSpace(space);
       const out = [];
-      for (let i = 0; i < entries.length; i += 1) {
+      const order = entries.map((entry, i) => ({ i, failed: indexOf(entry, s)?.status === 'failed' })).sort((a, b) => Number(a.failed) - Number(b.failed));
+      for (const { i } of order) {
+        if (entries[i].nodeMemory) continue; // Derived entries use their live source grants.
         const idx = indexOf(entries[i], s);
         const status = idx?.status ?? 'pending';
         if (status === 'pending' || (includeFailed && status === 'failed')) {
@@ -108,6 +121,9 @@ export function createVectorStore({ now = () => Date.now(), modelSpace = 'defaul
       const entry = entries[index];
       const values = Array.isArray(vector) ? vector.map(Number) : null;
       if (!entry || !values || !values.length || !values.every(Number.isFinite)) return false;
+      if (!values.some((v) => v !== 0)) return false;
+      const established = entries.find((r) => r.vectors?.[s]?.status === 'ready')?.vectors[s]?.values?.length;
+      if (established && established !== values.length) return false;
       const prev = entry.vectors?.[s];
       if (prev?.dim && prev?.values?.length && prev.values.length !== values.length) return false;   // 维度锁
       entry.vectors = { ...(entry.vectors ?? {}) };
@@ -122,7 +138,11 @@ export function createVectorStore({ now = () => Date.now(), modelSpace = 'defaul
       const entry = entries[index];
       if (!entry) return false;
       entry.vectors = { ...(entry.vectors ?? {}) };
-      entry.vectors[s] = { status: 'failed', at: now(), error: { code: String(error?.code ?? 'embed.failed'), message: String(error?.message ?? error ?? '') } };
+      entry.vectors[s] = { status: 'failed', at: now(), error: {
+        code: String(error?.code ?? 'embed.failed'), message: String(error?.message ?? error ?? ''),
+        hint: String(error?.hint || '检查模型服务和输入记录后重试；原始记忆仍保留'),
+        retryable: error?.retryable !== false,
+      } };
       return true;
     },
 
@@ -131,6 +151,7 @@ export function createVectorStore({ now = () => Date.now(), modelSpace = 'defaul
       const s = normSpace(space);
       let n = 0;
       for (const entry of entries) {
+        if (entry.nodeMemory) continue;
         entry.vectors = { ...(entry.vectors ?? {}) };
         entry.vectors[s] = { status: 'pending', at: now() };
         if (s === activeSpace) entry.vector = { tokens: [...tokenize(entry.text)], at: now() };
@@ -148,8 +169,8 @@ export function createVectorStore({ now = () => Date.now(), modelSpace = 'defaul
         const idx = indexOf(entry, s);
         const status = idx?.status ?? 'pending';
         if (status === 'ready') indexed += 1;
-        else if (status === 'failed') failed += 1;
-        else pending += 1;
+        else if (status === 'failed' && !entry.nodeMemory) failed += 1;
+        else if (!entry.nodeMemory) pending += 1;
         for (const [name, value] of Object.entries(entry.vectors ?? {})) {
           const row = spaces.get(name) ?? { indexed: 0, pending: 0, failed: 0 };
           if (value?.status === 'ready') row.indexed += 1;
@@ -172,12 +193,10 @@ export function createVectorStore({ now = () => Date.now(), modelSpace = 'defaul
       const probe = String(text ?? '');
       const scored = entries.map((r, index) => {
         const idx = indexOf(r, s);
-        const sim = vector && idx?.values
-          ? cosineSimilarity(vector, idx.values)
-          : (probe ? similarity(probe, r.text) : 0);
+        const { sim, retrieval } = matchIndex(idx, r.text, probe, vector);
         const ageDays = Math.max(0, (now() - (r.from?.at ?? now())) / 86400000);
         const fresh = 1 / (1 + ageDays / 30);
-        return { index, entry: r, score: sim * 0.7 + fresh * 0.2 + (Number(r.importance) || 0) / 500, sim, status: idx?.status ?? 'pending' };
+        return { index, entry: r, score: sim * 0.7 + fresh * 0.2 + (Number(r.importance) || 0) / 500, sim, retrieval, status: idx?.status ?? 'pending' };
       }).sort((a, b) => b.score - a.score);
       return scored.slice(0, Math.max(1, Number(limit) || 10));
     },
@@ -222,10 +241,10 @@ export function createVectorReader({ now = () => Date.now(), modelSpace = 'defau
       const probeVector = Array.isArray(query.vector) ? query.vector : null;
 
       const scored = records.map((r) => {
-        const idx = r.vectors?.[space] ?? (space === 'default' ? r.vector : null);
-        const sim = probeVector && idx?.values
-          ? cosineSimilarity(probeVector, idx.values)
-          : (probe ? similarity(probe, r.text) : 0);
+        // 只有尚未迁入多模型格式的旧记录才允许读取 default 镜像。
+        const idx = r.vectors?.[space] ?? (!r.vectors && space === 'default' && r.vector?.values
+          ? { ...r.vector, status: r.vector.status ?? 'ready' } : null);
+        const { sim } = matchIndex(idx, r.text, probe, probeVector);
         const ageDays = Math.max(0, (now() - (r.from?.at ?? now())) / 86400000);
         const fresh = 1 / (1 + ageDays / 30);            // 越新越靠前
         const score = sim * 0.7 + fresh * 0.2 + (Number(r.importance) || 0) / 500;
@@ -245,7 +264,7 @@ export function createVectorReader({ now = () => Date.now(), modelSpace = 'defau
         const line = `- ${body}`;
         if (used + line.length > maxChars) break;
         lines.push(line);
-        refs.push({ channel: r.from.channel, at: r.from.at, score: Number(sim.toFixed(3)), source: r.source, scene: r.from?.scene ?? 'public' });
+        refs.push({ adapter: r.from.adapter, kind: r.from.kind, ...(r.admissionId && { admissionId: r.admissionId }), channel: r.from.channel, at: r.from.at, score: Number(sim.toFixed(3)), source: r.source, scene: r.from?.scene ?? 'public' });
         used += line.length;
       }
 

@@ -11,6 +11,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { createAdmissionAppend } from './admission-append.js';
+import { createArchivePager } from './archive-page.js';
 
 const DAY = 86400000;
 
@@ -21,6 +23,7 @@ const DAY = 86400000;
 export function createFullCard({ store = null, now = () => Date.now(), maxScanBytes = 2 * 1024 * 1024 } = {}) {
   const memory = [];                       // 没有 store 时用它（测试/离线）
   const file = store ? path.join(store.dir, 'memory-full.jsonl') : null;
+  const page = createArchivePager({ file, memory, maxScanBytes });
 
   function rowOf(record) {
     return {
@@ -33,10 +36,16 @@ export function createFullCard({ store = null, now = () => Date.now(), maxScanBy
       clarity: record?.clarity ?? 'clear',
       media: Array.isArray(record?.media) ? record.media.map((m) => m?.id).filter(Boolean) : [],
       source: record?.source ?? 'user',
+      scene: record?.from?.scene ?? record?.scene ?? 'unknown',
     };
   }
 
+  const admission = createAdmissionAppend({ file, rowOf });
   return {
+    page,
+    prepareAdmission: admission.prepare,
+    commitAdmission: admission.commit,
+    rebindAdmission: admission.rebind,
     /** 追加（唯一写入口）：**入库时就写**，不等遗忘——它是全量卡 */
     append(record) {
       const row = rowOf(record);
@@ -76,7 +85,7 @@ export function createFullCard({ store = null, now = () => Date.now(), maxScanBy
       const rows = file ? readTail(file, maxScanBytes) : memory;
       let bytes = 0;
       if (file) { try { bytes = fs.statSync(file).size; } catch {} }
-      return { rows: rows.length, bytes, file };
+      return { rows: rows.length, bytes, file, countExact: !file || bytes <= maxScanBytes, scope: file && bytes > maxScanBytes ? 'tail' : 'all' };
     },
 
     size() { return file ? readTail(file, maxScanBytes).length : memory.length; },
@@ -104,7 +113,7 @@ function readTail(file, maxBytes) {
   const out = [];
   for (const line of text.split('\n')) {
     if (!line.trim()) continue;
-    try { out.push(JSON.parse(line)); } catch { /* 坏一行不毁全部 */ }
+    try { const row = JSON.parse(line); if (row && typeof row === 'object' && !Array.isArray(row)) out.push(row); } catch { /* 坏一行不毁全部 */ }
   }
   return out;
 }

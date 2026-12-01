@@ -1,3 +1,4 @@
+import { createMemoryAdmission, validMemoryReceipts } from './memory/admission.js';
 /**
  * 内核总装：把记忆 / 目的 / 注意力 / 表达 / 预算 / 审计 / 身份接成一条线
  * ============================================================================
@@ -29,35 +30,67 @@ import { ledgerPrice, resolvePriceTable } from './expression/prices.js';
 import { buildSelfBrief } from './support/self-card.js';
 import { createExpression } from './expression/index.js';
 import { mediaBriefOf } from './expression/media-brief.js';
-import { buildVisionParts } from './expression/vision.js';
+import { resolveConversation, conversationBrief, cancelledConversation } from './senses/conversation.js';
 import { fallbackFor } from './expression/fallback.js';
 import { createStore } from './store/persist.js';
 import { collectMaterials } from './purpose/materials.js';
 import { gateVoice } from './voice/index.js';
 import { buildSettingsModel, exportSettings, importSettings } from './settings/index.js';
 import { KERNEL_IDENTITY, KERNEL_SETTINGS, limitsFromSettings } from './settings/limits.js';
+import { REFLEX_DEFAULTS, validateReflexConfig, reflexFailure } from './settings/reflex.js';
 import path from 'node:path';
 
 export { REASON_PRIORITY, isSpamCommand, tierOf, fishDensity } from './attention/index.js';
 export { PURPOSE_NEEDS } from './purpose/index.js';
 export { createExpression } from './expression/index.js';
 
+import { allowed as memoryVisibleTo, isOwnerMemoryViewer, ownerMemoryViewer } from './memory/identity.js';
+
 export const STATE_VERSION = 1;
+
+// Channel IDs are platform-local. Legacy unqualified histories stay in the archive.
+const roomKey = from => JSON.stringify(['room/v2', from?.adapter, from?.kind, from?.channel]);
 
 /**
  * @param {object} opts
  *   { mode, mediaDir, purposeConfig, budgetLimits, persona, admin, adminName,
- *     now, model（模型端口）, stateDir（给了就落盘）, store（也可直接注入） }
+ *     now, model（模型端口）, senses?（已完成感官任务的只读conversation端口）,
+ *     stateDir（给了就落盘）, store（也可直接注入） }
  */
 export function createKernel(opts = {}) {
   const now = typeof opts.now === 'function' ? opts.now : () => Date.now();
   if (opts.embedder && typeof opts.embedder.embed !== 'function') {
     throw new Error('embedder 必须实现 embed(texts)（不许把半成品塞进内核）');
   }
-  const store = opts.store ?? (opts.stateDir ? createStore({ dir: opts.stateDir, now }) : null);
+  const media = createMediaStore({
+    dir: opts.mediaDir ?? (opts.stateDir ? path.join(opts.stateDir, 'media') : null), now,
+  });
+  const store = opts.store ?? (opts.stateDir ? createStore({ dir: opts.stateDir, now,
+    filesFor: value => media.backupFiles(value.mediaCatalog),
+  }) : null);
 
+  const memoryListeners = new Set();
+  function announceMemory(record) {
+    for (const entry of memoryListeners) {
+      if ((!isOwnerMemoryViewer(entry.viewer) && record.from?.channel !== entry.viewer.channelId) || !memoryVisibleTo(record, entry.viewer)) continue;
+      const saved = structuredClone(record);
+      queueMicrotask(() => {
+        if (!memoryListeners.has(entry)) return;
+        try { entry.receive(saved); } catch (error) { try { entry.onError(error); } catch {} }
+      });
+    }
+  }
+  let memoryReceipts = [], admission;
   const memory = createMemoryKernel({
-    mode: opts.mode === 'vector' ? 'vector' : 'narrative',
+    onIngested: announceMemory,
+    beforeIngest: () => {
+      if (!store) return;
+      const lock = store.acquireLock();
+      if (!lock.ok) throw Object.assign(Error('memory writer busy'), { code: 'memory.admission.busy' });
+      try { admission?.assertIdle(); return () => store.releaseLock(); }
+      catch (error) { store.releaseLock(); throw error; }
+    },
+    mode: 'vector',
     now,
     fullCardStore: store,          // 全量卡（叙事记忆里的另一张卡）落盘到 state/
     vector: {
@@ -67,10 +100,8 @@ export function createKernel(opts = {}) {
       maxChars: opts.vector?.maxChars,
     },
   });
-  const media = createMediaStore({
-    dir: opts.mediaDir ?? (opts.stateDir ? path.join(opts.stateDir, 'media') : null),
-    now,
-  });
+  admission = createMemoryAdmission({ store, memory, media, now, onCommitted: announceMemory, receipts: () => memoryReceipts, setReceipts: value => { memoryReceipts = value; },
+    persist: () => persistState({ incremental: true }) });
   const purpose = createPurpose({ config: opts.purposeConfig ?? {}, now });
   const audit = createAudit({ now });
   const budget = createBudget({ limits: opts.budgetLimits ?? {}, now });
@@ -86,12 +117,13 @@ export function createKernel(opts = {}) {
     identity,
     maxTokens: opts.maxTokens,
     reserveForOutput: opts.reserveForOutput,
+    allowImages: false,
     extraTools: opts.extraTools ?? [],
-    onUsage: ({ usage, step, turn }) => ledger.ingest({
+    onUsage: ({ usage, model, step, turn }) => ledger.ingest({
       sessionId: opts.sessionId ?? 'kernel',
       turn,
       step,
-      model: opts.modelName ?? 'unknown',
+      model: model ?? opts.modelName ?? 'unknown',
       at: now(),
       usage,
     }),
@@ -144,12 +176,24 @@ export function createKernel(opts = {}) {
   /* ── 内核自己的可调阈值（设置页改的就是这几个） ──────────────────── */
   const KERNEL_SETTINGS_ID = `${KERNEL_IDENTITY.publisher}/${KERNEL_IDENTITY.name}`;
   const KERNEL_DEFAULTS = Object.fromEntries(KERNEL_SETTINGS.map((f) => [f.key, f.defaultValue]));
+  let reflexError = null, activeResponses = 0;
+  let reflexConfig = structuredClone(REFLEX_DEFAULTS);
+  for (const key of Object.keys(reflexConfig.purpose)) reflexConfig.purpose[key] = purpose.config()[key];
+  reflexConfig.turnGuard = turnGuard.config(); reflexConfig.closure = closure.config();
+  function applyReflexConfig(input) {
+    const checked = validateReflexConfig(input);
+    if (!checked.ok) { reflexError = checked.error; return checked; }
+    reflexConfig = checked.config; reflexError = null;
+    purpose.configure(reflexConfig.purpose); turnGuard.configure(reflexConfig.turnGuard); closure.configure(reflexConfig.closure);
+    return { ok: true };
+  }
   function applyKernelSettings() {
     const explicit = settingsValues[KERNEL_SETTINGS_ID] ?? {};
+    if (Object.hasOwn(explicit, 'reflex')) applyReflexConfig(explicit.reflex);
     const merged = { ...KERNEL_DEFAULTS, ...explicit };
     const limits = memory.configure(limitsFromSettings(merged));
     // 没显式设置 mode 时，尊重 createKernel({mode})；否则设置页/状态文件优先
-    const mode = explicit['memory.mode'] ?? (opts.mode === 'vector' ? 'vector' : 'narrative');
+    const mode = explicit['memory.mode'] ?? memory.mode;
     memory.setMode(mode);
     memory.configureVector({
       enabled: explicit['memory.vector.enabled'] !== undefined ? explicit['memory.vector.enabled'] !== false : memory.vectorConfig().enabled,
@@ -168,6 +212,7 @@ export function createKernel(opts = {}) {
   function handle(event = {}, viewer = {}, ingestCtx = {}) {
     const text = String(event.text ?? '');
     const from = event.from ?? {};
+    viewer = {...viewer, adapter:viewer.adapter ?? (viewer.channelId === from.channel ? from.adapter : undefined)};
 
     // 群刷屏短指令（#xxx）：不是找她的，**不入库也不叫醒**（旧 command-spam 的语义）
     if (isSpamCommand(text) && viewer.isOwner !== true && event.mentioned !== true) {
@@ -178,14 +223,15 @@ export function createKernel(opts = {}) {
     // 媒体：包下好的字节先收进媒体库，事件里只留"编号 + 说明"（内核之外只认编号）
     const mediaRefs = (Array.isArray(event.media) ? event.media : []).map((m) => {
       if (!m?.bytes) return m;
-      const item = media.put({ kind: m.kind ?? 'file', bytes: m.bytes, caption: m.caption ?? '', transcript: m.transcript ?? '' });
-      return { id: item.id, kind: item.kind, caption: m.caption ?? '', transcript: m.transcript ?? '' };
+      const item = media.put({ kind: m.kind ?? 'file', bytes: m.bytes, caption: m.caption ?? '', transcript: m.transcript ?? '', frames: m.frames });
+      return { id: item.id, kind: item.kind, caption: item.caption, transcript: item.transcript, frames: item.frames };
     });
 
     const record = memory.ingest({
       text,
       media: mediaRefs,
       source: event.source ?? 'user',
+      silent: event.silent === true,
       tags: event.tags ?? [],
       importance: event.importance ?? 8,
       from: { adapter: from.adapter, channel: from.channel, kind: from.kind, actor: from.actor, at: from.at },
@@ -197,8 +243,9 @@ export function createKernel(opts = {}) {
     if (event.silent === true) {
       return { wake: false, reason: 'silent', memoryBlock: null, intents: [], record };
     }
+    if (reflexError) return { wake: false, reason: 'reflex.config.invalid', memoryBlock: null, intents: [], record, errors: [reflexError] };
     // 收尾状态按"每条消息"推进（之前一次都没调过，turns 永远 0）
-    closure.touch(from.channel, from.at);
+    closure.touch(roomKey(from), from.at);
 
     // 鱼群保护：一小群号在刷屏时她闭嘴（先于普通判定：它更强，理由要单独可见）
     const swarm = fishDensity(memory.actorStats({ windowMs: 10 * 60 * 1000, now: from.at }));
@@ -212,12 +259,12 @@ export function createKernel(opts = {}) {
       text,
       isOwner: viewer.isOwner === true,
       mentioned: event.mentioned === true,
-      calledName: event.calledName === true,
-      question: /[?？]/.test(text),
-      keyword: event.keyword === true,
-      activeMode: viewer.activeMode === true,
+      calledName: reflexConfig.attention.names && event.calledName === true,
+      question: reflexConfig.attention.questions && /[?？]/.test(text),
+      keyword: reflexConfig.attention.keywords && event.keyword === true,
+      activeMode: reflexConfig.attention.ambient && viewer.activeMode === true,
       // 群有多大由包在事件里给（内核不数人）；没给就按小群算
-      tier: tierOf({ memberCount: Number(event.to?.memberCount) || 0 }),
+      tier: tierOf({ memberCount: Number(event.to?.memberCount) || 0, largeThreshold: reflexConfig.attention.largeThreshold }),
     });
     if (!decision.wake) return { wake: false, reason: decision.reason, memoryBlock: null, intents: [], record };
 
@@ -229,7 +276,7 @@ export function createKernel(opts = {}) {
     }
 
     // 轮次守卫：同一个频道里的同一个人刷得太密，这轮不接（入库已经发生，不会丢）
-    const guardKey = `${from.channel ?? ''}|${from.actor ?? ''}`;
+    const guardKey = JSON.stringify([roomKey(from), from.actor]);
     const turn = turnGuard.check({ actor: guardKey, now: from.at });
     if (!turn.allow) {
       audit.record({ kind: 'turn.suppressed', reason: turn.reason, channel: from.channel, actor: from.actor, count: turn.count });
@@ -261,7 +308,8 @@ export function createKernel(opts = {}) {
   }
 
   /* ── 对话摘要：窗口挤出去的旧轮次，攒够一批压成一段 ─────────────── */
-  async function summarizeChannel(channel = '') {
+  async function summarizeChannel(channel = '', signal, expectedSelection) {
+    if (signal?.aborted) return null;
     if (!summaryCfg.enabled || !opts.model || typeof opts.model.complete !== 'function') return null;
     const plan = conversation.compaction(channel, summaryCfg);
     if (!plan.should) return null;
@@ -274,6 +322,9 @@ export function createKernel(opts = {}) {
     let out;
     try {
       out = await opts.model.complete({
+        brainRole: 'conversation',
+        ...(signal ? { signal } : {}),
+        ...(expectedSelection ? { expectedSelection } : {}),
         messages: [
           { role: 'system', content: prompt.system },
           { role: 'user', content: prompt.user },
@@ -283,6 +334,17 @@ export function createKernel(opts = {}) {
       audit.record({ kind: 'summary.failed', code: 'summary.exception', message: String(error?.message ?? error).slice(0, 120) });
       return null;
     }
+    if (out?.usage) {
+      ledger.ingest({
+        sessionId: `${opts.sessionId ?? 'kernel'}:summary`,
+        turn: ++summaryTurn,
+        step: 1,
+        model: out.model ?? opts.modelName ?? 'unknown',
+        at: now(),
+        usage: out.usage,
+      });
+    }
+    if (signal?.aborted) return null;
     if (out?.error) {
       audit.record({ kind: 'summary.failed', code: out.error.code ?? 'summary.model', message: String(out.error.message ?? '').slice(0, 120) });
       return null;
@@ -295,16 +357,6 @@ export function createKernel(opts = {}) {
 
     conversation.applySummary(channel, { text, count: plan.count, maxChars: summaryCfg.maxChars });
     audit.record({ kind: 'summary.updated', turns: plan.count, chars: text.length });
-    if (out?.usage) {
-      ledger.ingest({
-        sessionId: `${opts.sessionId ?? 'kernel'}:summary`,
-        turn: ++summaryTurn,
-        step: 1,
-        model: opts.modelName ?? 'unknown',
-        at: now(),
-        usage: out.usage,
-      });
-    }
     return text;
   }
 
@@ -314,20 +366,43 @@ export function createKernel(opts = {}) {
       return { ok: false, encoded: 0, failed: 0, error: { code: 'embed.no-port', message: '没有注入 embedder' } };
     }
     return memory.encodePending({
-      embed: (texts) => opts.embedder.embed(texts),
+      embed: (texts) => opts.embedder.embed(texts, { modelSpace: modelSpace || memory.vectorConfig().modelSpace }),
       limit: Number(limit) > 0 ? Number(limit) : memory.vectorConfig().batchSize,
       modelSpace,
     });
   }
 
-  async function respond(event = {}, viewer = {}) {
+  // 第三参仅供可信装配：{senseJobIds?,signal?,replyOnly?,expectedSelection?}。
+  let admissionTail = Promise.resolve();
+  async function respond(event = {}, viewer = {}, request = {}) {
+    activeResponses++;
+    const prior = admissionTail;
+    let release;
+    const admitted = new Promise(resolve => { release = resolve; });
+    admissionTail = prior.then(() => admitted);
+    try {
+      const captured = structuredClone(event), audience = structuredClone(viewer);
+      await prior;
+      return await respondWork(captured, audience, request, release);
+    } finally { release(); activeResponses--; }
+  }
+  async function respondWork(event = {}, viewer = {}, request = {}, admitted) {
+    const { signal } = request;
+    const replyOnly = request.replyOnly === true;
+    const expectedSelection = request.expectedSelection ? { ...request.expectedSelection } : undefined;
+    const senseJobIds = Array.isArray(request.senseJobIds) ? [...request.senseJobIds] : request.senseJobIds;
+    // 一次对话固定它的来源与可见范围，不能在await期间被调用方改成另一种场合。
+    viewer = { ...viewer, adapter:viewer.adapter ?? (viewer.channelId === event.from?.channel ? event.from?.adapter : undefined) };
+    event = { ...event, from: { ...event.from }, to: { ...event.to } };
+    if (signal?.aborted) return { wake: false, reason: 'senses.conversation.cancelled', intents: [], errors: [cancelledConversation().error] };
     /* 真实嵌入：在入库/读记忆之前算一次，入库与检索用同一个向量。
      * 嵌入失败不挡对话：继续走关键词近似，但审计里必须看得见。 */
     let ingestCtx = {};
+    const embeddingSpace = memory.vectorConfig().modelSpace;
     const text = String(event?.text ?? '').trim();
-    if (opts.embedder && text) {
+    if (opts.embedder && text && memory.vectorConfig().enabled) {
       try {
-        const emb = await opts.embedder.embed([text]);
+        const emb = await opts.embedder.embed([text], { modelSpace: embeddingSpace });
         if (emb?.ok && Array.isArray(emb.vectors?.[0]) && emb.vectors[0].length) {
           ingestCtx = { vector: emb.vectors[0] };
           lastEmbeddingError = null;
@@ -356,31 +431,54 @@ export function createKernel(opts = {}) {
       }
     }
 
+    if (ingestCtx.vector && memory.vectorConfig().modelSpace !== embeddingSpace) {
+      ingestCtx = {};
+      audit.record({ kind: 'embedding.space-changed', hint: '模型切换期间取得的旧向量未写入新索引，记录保持待编码' });
+    }
+    if (signal?.aborted) return { wake: false, reason: 'senses.conversation.cancelled', intents: [], errors: [cancelledConversation().error] };
     const base = handle(event, viewer, ingestCtx);
+    admitted();
     if (!base.wake) return base;
+
+    const hasSelection = senseJobIds !== undefined;
+    const selected = hasSelection ? await resolveConversation({ port: opts.senses, jobIds: senseJobIds,
+      media: base.record?.media, viewer: event?.from?.kind === 'private' && event?.from?.channel === viewer.channelId
+        && !base.record?.to?.sensitive ? viewer : {}, signal }) : { ok: true, data: { items: [] } };
+    if (!selected.ok || signal?.aborted) {
+      const error = signal?.aborted ? cancelledConversation().error : selected.error;
+      audit.record({ kind: 'senses.conversation-blocked', code: error.code });
+      return { ...base, wake: false, reason: error.code, intents: [], errors: [error] };
+    }
+    const resolvedMedia = new Set(selected.data.items.flatMap(item => item.mediaIds));
+    const unresolvedMediaIds = (base.record?.media ?? []).filter(item => ['image', 'audio'].includes(item?.kind) && !resolvedMedia.has(item.id))
+      .map(item => item.id ?? null);
+    base.perception = { state: selected.data.items.length ? (unresolvedMediaIds.length ? 'partial' : 'ready') : (unresolvedMediaIds.length ? 'unrecognized' : 'none'),
+      jobIds: selected.data.items.map(item => item.jobId), unresolvedMediaIds };
 
     const intents = [];
 
     // ④ 表达层（有模型才说话；没有模型时只回记忆块，便于单独测试内核）
     if (expression) {
-      const channel = String(event?.from?.channel ?? '');
+      const channel = roomKey(event.from);
+      const senseBrief = conversationBrief(selected.data.items, base.record?.media ?? []);
       // 把"这一条"记进对话窗口，再把"刚才的几轮"交给表达层
-      conversation.append({ channel, role: 'user', actor: event?.from?.actor ?? null, text: event?.text ?? '', at: event?.from?.at });
+      conversation.append({ channel, role: 'user', actor: event?.from?.actor ?? null,
+        text: [event?.text ?? '', senseBrief].filter(Boolean).join('\n\n'), at: event?.from?.at });
       // 窗口挤出去的旧轮次攒够一批 → 摘要；失败保留原文，不挡这一轮说话
-      await summarizeChannel(channel);
+      await summarizeChannel(channel, signal, expectedSelection);
       const history = conversation.render(channel);
       // 黑话：只把她"学会并且被确认过"的词放进提示词
       const glossary = lexicon.render();
-      // 识图：把这条消息里的图片变成模型能看的内容段；读不到/太大/格式不认 → 丢掉并留审计
-      const vision = buildVisionParts(base.record?.media ?? [], {
-        readBytes: (id) => media.readBytes(id),
-      });
-      if (vision.dropped.length) audit.record({ kind: 'vision.skipped', items: vision.dropped });
+      if (signal?.aborted) return { ...base, wake: false, reason: 'senses.conversation.cancelled', intents: [], errors: [cancelledConversation().error] };
+      // 大脑只接收核对后的感官文字，不再走原图直送或工具取图的隐式上传。
 
       const out = await expression.respond({
         event, viewer, memoryBlock: base.memoryBlock, history, glossary, selfBrief,
-        mediaBrief: mediaBriefOf({ media: base.record?.media ?? [] }),
-        images: vision.parts,
+        mediaBrief: [mediaBriefOf({ media: base.record?.media ?? [] }), senseBrief].filter(Boolean).join('\n\n'),
+        signal,
+        replyOnly,
+        brainRole: request.senseJobIds?.length ? 'senses' : 'expression',
+        expectedSelection,
         turn: ++usageTurn,
       });
 
@@ -394,6 +492,9 @@ export function createKernel(opts = {}) {
         }
       }
 
+      if (signal?.aborted) return { ...base, wake: false, reason: 'senses.conversation.cancelled', intents: [], errors: [cancelledConversation().error] };
+      if (replyOnly && out.errors?.length) return { ...base, wake: false, reason: out.errors[0].code, intents: [], errors: out.errors };
+      if (replyOnly) base.replyModel = typeof out.model === 'string' ? out.model : null;
       // 模型失败：临时故障说一句人话，永久故障不说话（都不假装成功）
       if (out.modelError) {
         const fb = fallbackFor(out.modelError, opts.fallback ?? {});
@@ -403,31 +504,32 @@ export function createKernel(opts = {}) {
         audit.record({ kind: 'model.fallback', code: out.modelError.code, reason: fb.reason });
       }
 
-      // 她说出去的话也进窗口（下一轮她能看见"自己刚说过什么"）
-      for (const intent of out.intents) {
-        if (intent.kind === 'say' && intent.text) {
-          conversation.append({ channel, role: 'her', text: intent.text, at: event?.from?.at });
-        }
-      }
+      // 先留文本，等待所有异步输出准备完成；取消的迟到回答不冒充已说过。
+      const saidTexts = out.intents.filter(intent => intent.kind === 'say' && intent.text).map(intent => intent.text);
 
       // 收尾：判到该收了，就补一条 close 意图（用现有意图，不新增类型）
       const turn = closure.shouldClose({ channel, text: event?.text ?? '', at: event?.from?.at });
-      if (turn.close && !out.intents.some((i) => i.kind === 'close')) {
+      if (!replyOnly && turn.close && !out.intents.some((i) => i.kind === 'close')) {
         out.intents.push({ kind: 'close', reason: turn.reason, summary: '', nextOpening: '' });
         closure.closed(channel, event?.from?.at);
         audit.record({ kind: 'closure.proposed', reason: turn.reason, hint: turn.hint });
       }
 
       for (const intent of out.intents) {
+        if (replyOnly && !['say', 'stay_silent'].includes(intent.kind)) continue;
         // 「收藏这张表情」：只认媒体库里的编号，收下就进表情库（不复制图片）
-        if (intent.kind === 'collect_sticker') {
+        if (signal?.aborted) return { ...base, wake: false, reason: 'senses.conversation.cancelled', intents: [], errors: [cancelledConversation().error] };
+        if (intent.kind === 'collect_sticker' || intent.kind === 'collect_image') {
           const ref = intent.mediaId ? media.refFor(intent.mediaId) : null;
-          if (!ref) {
+          if (!ref || ref.kind !== 'image' || (intent.kind === 'collect_image' && !(base.record?.media || []).some((m) => m.id === ref.id))) {
             audit.record({ kind: 'sticker.collect-failed', mediaId: intent.mediaId ?? null });
             continue;
           }
-          const saved = stickers.add({ id: ref.id, mediaId: ref.id, emotion: intent.emotion, tags: intent.tags, note: intent.note || ref.caption || '' });
-          audit.record({ kind: 'sticker.collected', id: saved?.id ?? null, emotion: saved?.emotion });
+          const existed = stickers.get(ref.id);
+          const saved = stickers.add({ id: ref.id, mediaId: ref.id, emotion: intent.emotion, tags: intent.tags, note: intent.note || ref.caption || '',
+            title: intent.title, usage: intent.kind === 'collect_image' ? 'image' : 'sticker', origin: 'external', visibility: 'private' });
+          if (saved && !existed) media.retain(ref.id, { permanent: true });
+          audit.record({ kind: saved ? 'sticker.collected' : 'sticker.collect-failed', id: saved?.id ?? null, emotion: saved?.emotion, code: saved ? undefined : 'pictures.capacity' });
           continue;
         }
         // 「学个新词」：只进候选，管理员确认前不进提示词
@@ -443,14 +545,15 @@ export function createKernel(opts = {}) {
             text: intent.text ?? '',
             source: 'manual',
             from: { adapter: event?.from?.adapter, channel: event?.from?.channel, kind: event?.from?.kind, actor: event?.from?.actor, at: event?.from?.at },
-            to: event?.to ?? {},
+            tags:['scope:source-only'],
+            to:{sensitive:event?.to?.sensitive === true,owner:event?.to?.owner === true},
           }, { direct: true, explicitImportance: Number(intent.importance) || 40 });
           audit.record({ kind: 'memory.remembered', importance: saved.importance, chars: String(saved.text).length });
           continue;
         }
         // 「收尾」：记下结束点（下次接法），不发给包
         if (intent.kind === 'close') {
-          closure.closed(String(event?.from?.channel ?? ''), event?.from?.at);
+          closure.closed(channel, event?.from?.at);
           audit.record({ kind: 'closure.closed', reason: intent.reason ?? null, summary: String(intent.summary ?? '').slice(0, 80), nextOpening: String(intent.nextOpening ?? '').slice(0, 80) });
           continue;
         }
@@ -465,6 +568,7 @@ export function createKernel(opts = {}) {
             // 没指定音色时，从语音库里挑一个（挑不到就用引擎默认）
             const voiceId = voiceCfg.voiceId || voices.pick({})?.id || '';
             const said = await voiceEngine.speak({ text: intent.text, voiceId });
+            if (signal?.aborted) return { ...base, wake: false, reason: 'senses.conversation.cancelled', intents: [], errors: [cancelledConversation().error] };
             if (said.ok && voiceId) voices.markUsed(voiceId);
             if (!said.ok) {
               delete intent.voice;
@@ -486,16 +590,32 @@ export function createKernel(opts = {}) {
         if (intent.kind === 'send_media' && intent.sticker) {
           const query = intent.sticker;
           delete intent.sticker;
-          const picked = stickers.pick({ emotion: query.emotion || undefined, tags: query.tags ?? [], text: String(event?.text ?? ''), max: 1 })[0];
+          const picked = stickers.pick({ emotion: query.emotion || undefined, tags: query.tags ?? [], text: String(event?.text ?? ''), max: 1, viewer })[0];
           if (!picked) {
             audit.record({ kind: 'sticker.miss', emotion: query.emotion || null });
             continue;   // 没挑到就不发，也不假装发了
           }
           stickers.use(picked.id);
           intent.media = [{ id: picked.mediaId, kind: 'image', caption: picked.note || '' }];
+          intent.aiGenerated = picked.origin === 'generated';
+        }
+        if (intent.kind === 'send_media' && intent.imageQuery) {
+          const query = intent.imageQuery; delete intent.imageQuery;
+          const picked = stickers.search({ ...query, max: 24, viewer }).find((it) => media.refFor(it.mediaId)?.path);
+          if (!picked) { audit.record({ kind: 'pictures.miss' }); continue; }
+          stickers.use(picked.id);
+          intent.media = [{ id: picked.mediaId, kind: 'image', caption: picked.note || picked.title || '' }];
+          intent.aiGenerated = picked.origin === 'generated';
         }
       // 媒体：把内存里的编号换成**路径 + 说明**（媒体库是内核的，包不该认识 id）
         if (intent.kind === 'send_media' && Array.isArray(intent.media)) {
+          intent.media = intent.media.filter((m) => {
+            const saved = stickers.get(m?.id) || stickers.list().find((it) => it.mediaId === m?.id);
+            return !saved || saved.visibility === 'public' || (viewer.isOwner === true && viewer.kind === 'private');
+          });
+          if (!intent.media.length) { audit.record({ kind: 'pictures.private-blocked' }); continue; }
+          const known = intent.media.map((m) => stickers.get(m?.id) || stickers.list().find((it) => it.mediaId === m?.id));
+          if (known.every(Boolean)) intent.aiGenerated = known.some((it) => it.origin === 'generated');
           intent.media = intent.media.map((m) => {
             const ref = media.refFor(m?.id);
             return ref ? { ...m, kind: m.kind ?? ref.kind, path: ref.path, caption: m.caption || ref.caption } : m;
@@ -506,23 +626,27 @@ export function createKernel(opts = {}) {
         }
         // AI 标识：只要是"她产出的内容"，就带事实字段（包负责怎么呈现）
         if (aiCfg.enabled && (intent.kind === 'say' || intent.kind === 'send_media')) {
-          intent.aiGenerated = true;
-          intent.label = aiCfg.label;
+          if (intent.aiGenerated === undefined) intent.aiGenerated = true;
+          if (intent.aiGenerated) intent.label = aiCfg.label;
         }
+        if (signal?.aborted) return { ...base, wake: false, reason: 'senses.conversation.cancelled', intents: [], errors: [cancelledConversation().error] };
         intents.push(intent);
       }
+      for (const text of saidTexts) conversation.append({ channel, role: 'her', text, at: event?.from?.at });
       audit.record({ kind: 'expression', count: out.intents.length, first: out.intents[0]?.kind ?? null });
     }
 
     // ⑤ 目的机制：她"被叫到"时不抢话，只在没被直接叫到时考虑
     const gate = purpose.canFire({ budgetOk: budget.canSpend('total', 0).ok });
-    if (gate.ok && (base.priority ?? 0) < 60) {
+    if (!replyOnly && gate.ok && (base.priority ?? 0) < 60) {
       // 素材来自**同一套可见性过滤**后的记忆，不是另一条旁路
       const materials = collectMaterials(memory.visible(viewer), {
-        now: now(),
+        now,
         seen: purpose.state.history.map((h) => h.text),
       });
-      const goal = purpose.select(materials);
+      // 历史目标也要重新核对当前会话的可见素材，不能把其它会话的旧目标带出来。
+      const visibleTexts = new Set(materials.map(item => String(item.text ?? item.topic ?? '').slice(0, 120)));
+      const goal = purpose.select(materials, candidate => visibleTexts.has(candidate.text));
       if (goal) {
         const fired = purpose.fire({ goal, text: goal.text });
         if (fired) {
@@ -555,7 +679,8 @@ export function createKernel(opts = {}) {
       if (level !== 'ok') audit.record({ kind: 'memory.capacity', level });
       lastCapacity = level;
     }
-    purpose.tickDrives();
+    const elapsed = now() - purpose.state.lastDriveAt;
+    if (elapsed > 0) purpose.tickDrives({ hours: elapsed / 3600000 });
     return out;
   }
 
@@ -564,7 +689,7 @@ export function createKernel(opts = {}) {
   // 这是旧代码用事故换来的规矩（只读降级必须可见，不许假装正常）。
   let writeGuard = null;   // null | 'corrupt' | 'version'
 
-  function save() {
+  function save({ backupLabel, incremental = false } = {}) {
     if (!store) return null;
     // 跨进程单写者：拿不到锁就不写（宁可这次不存，也不让两个进程互相覆盖）
     const lock = store.acquireLock();
@@ -573,13 +698,22 @@ export function createKernel(opts = {}) {
       return { ok: false, code: 'store.locked', error: lock.error, hint: '另一个进程正在写状态：这次不保存，等它退出再存' };
     }
     try {
+      try { admission.assertIdle(); } catch { return { ok: false, error: { code: 'memory.admission.pending', message: '有记忆收录等待核对或恢复', hint: '回到感官任务继续保存；保留内核状态与保存凭据', retryable: true } }; }
+      return persistState({ backupLabel, incremental });
+    } finally { store.releaseLock(); }
+  }
+  function persistState({ backupLabel, incremental = false } = {}) {
       const payload = {
         version: STATE_VERSION,
         savedAt: now(),
         mode: memory.mode,
         records: memory.snapshot(),
+        memoryReceipts,
+        mediaCatalog: media.snapshot(),
+        memoryDecay: memory.decayState(),
         // 向量线自己的一份（含已从衰减卡消失的旧记录）；不存的话重启就退化成投影
         vector: memory.vector ? memory.vector() : [],
+        vectorConfig: memory.vectorConfig(),
         purpose: purpose.state,
         budget: { limits: budget.limits(), spent: budget.snapshot() },
         ledger: ledger.snapshot(),
@@ -595,10 +729,9 @@ export function createKernel(opts = {}) {
       };
       const name = writeGuard ? 'kernel-state.recovered' : 'kernel-state';
       if (writeGuard) audit.record({ kind: 'kernel.save-detoured', reason: writeGuard, name });
-      return store.writeJson(name, payload);
-    } finally {
-      store.releaseLock();
-    }
+      const result = store.writeJson(name, payload, { backupLabel, incremental });
+      if (!writeGuard && result && result.ok !== false) admission.observe(payload);
+      return result;
   }
 
   function load() {
@@ -628,12 +761,33 @@ export function createKernel(opts = {}) {
       return null;
     }
 
-    if (Array.isArray(r.value.records)) memory.restore(r.value.records);
+    if (!validMemoryReceipts(r.value.memoryReceipts ?? [])) {
+      writeGuard = 'corrupt'; audit.record({ kind: 'kernel.load-failed', code: 'memory.receipts.invalid', hint: '保存凭据损坏，保留原状态与备份' }); return null;
+    }
+    if (Object.hasOwn(r.value, 'mediaCatalog')) {
+      try { media.restore(r.value.mediaCatalog); }
+      catch {
+        writeGuard = 'corrupt';
+        audit.record({ kind: 'kernel.load-failed', code: 'media.catalog.invalid', hint: '媒体目录损坏：保留原状态，后续保存转到 kernel-state.recovered.json，请从备份恢复' });
+        return null;
+      }
+    }
+    if (Array.isArray(r.value.records)) memory.restore(r.value.records, r.value.memoryDecay);
     // 向量线单独恢复（含已从衰减卡消失的旧记录）；没存过就保持空
     if (Array.isArray(r.value.vector) && r.value.vector.length) memory.restoreVector(r.value.vector);
     if (r.value.purpose) purpose.restore(r.value.purpose);
     if (r.value.budget?.spent) budget.restore(r.value.budget.spent);
-    if (r.value.ledger) ledger.restore(r.value.ledger);
+    if (r.value.ledger) {
+      ledger.restore(r.value.ledger);
+      // 重开后继续当前会话的编号，否则新调用会被账本当作旧回放去重。
+      // 直接使用已保存的事实，不增加状态字段；同实例重载也不倒退编号。
+      const session = String(opts.sessionId ?? 'kernel');
+      for (const row of ledger.snapshot().samples) {
+        if (!Number.isSafeInteger(row.turn) || row.turn < 0) continue;
+        if (row.sessionId === session) usageTurn = Math.max(usageTurn, row.turn);
+        else if (row.sessionId === `${session}:summary`) summaryTurn = Math.max(summaryTurn, row.turn);
+      }
+    }
     if (r.value.mode) memory.setMode(r.value.mode);
     if (r.value.conversation) conversation.restore(r.value.conversation);
     if (r.value.conversationArchive) conversation.restoreArchive(r.value.conversationArchive);
@@ -647,12 +801,24 @@ export function createKernel(opts = {}) {
       // 设置恢复了 → 内核阈值也要跟着恢复（否则重启后阈值退回默认）
       applyKernelSettings();
     }
+    if (r.value.vectorConfig) memory.configureVector(r.value.vectorConfig);
+    if (r.value.mode) memory.setMode(r.value.mode);
+    memoryReceipts = structuredClone(r.value.memoryReceipts ?? []);
+    admission.observe(r.value);
     audit.record({ kind: 'kernel.loaded', records: Array.isArray(r.value.records) ? r.value.records.length : 0 });
     return r.value;
   }
 
   return {
     memory, purpose, audit, budget, ledger, identity, media, expression,
+    subscribeMemory(viewer, receive, onError) {
+      const readsOwnMemory = isOwnerMemoryViewer(viewer);
+      if (!viewer?.channelId || (!readsOwnMemory && !['private', 'group'].includes(viewer.kind)) ||
+          typeof receive !== 'function' || typeof onError !== 'function') throw Error('invalid scoped memory subscription');
+      const entry = {viewer: readsOwnMemory ? ownerMemoryViewer() : {...structuredClone(viewer), isAdmin: false}, receive, onError};
+      memoryListeners.add(entry);
+      return () => memoryListeners.delete(entry);
+    },
     get card() { return memory.snapshot(); },
     conversation, turnGuard, closure, lexicon, stickers, people, voices,
     get degraded() { return writeGuard; },
@@ -692,9 +858,39 @@ export function createKernel(opts = {}) {
       },
     },
 
-    handle, respond, tick, save, load, flushVectors,
-    setMemoryMode(mode) { return memory.setMode(mode); },
+    reflex: {
+      status() { return { config: structuredClone(reflexConfig), error: reflexError, purpose: purpose.summary() }; },
+      checkpoint() { return { config: structuredClone(reflexConfig), present: Object.hasOwn(settingsValues[KERNEL_SETTINGS_ID] ?? {}, 'reflex'),
+        stored: structuredClone(settingsValues[KERNEL_SETTINGS_ID]?.reflex), error: reflexError }; },
+      configure(config) {
+        if (activeResponses) return reflexFailure('busy', '正在处理对话，设置尚未修改', '等待当前对话完成后再保存');
+        const checked = validateReflexConfig(config); if (!checked.ok) return checked;
+        applyReflexConfig(checked.config);
+        settingsValues[KERNEL_SETTINGS_ID] = { ...(settingsValues[KERNEL_SETTINGS_ID] ?? {}), reflex: structuredClone(reflexConfig) };
+        return { ok: true };
+      },
+      rollback(saved) {
+        applyReflexConfig(saved.config); reflexError = saved.error;
+        if (saved.present) settingsValues[KERNEL_SETTINGS_ID].reflex = structuredClone(saved.stored);
+        else if (settingsValues[KERNEL_SETTINGS_ID]) delete settingsValues[KERNEL_SETTINGS_ID].reflex;
+      },
+    },
 
+    handle, respond, tick, save, load, flushVectors,
+    rememberOnce(request) { return writeGuard ? { ok: false, error: { code: 'memory.admission.degraded', message: '内核处于写保护状态', hint: '先恢复可用状态再继续保存', retryable: true } } : admission.remember(request); },
+    setMemoryMode(mode) {
+      const chosen = memory.setMode(mode);
+      settingsValues[KERNEL_SETTINGS_ID] = { ...(settingsValues[KERNEL_SETTINGS_ID] ?? {}), 'memory.mode': memory.mode };
+      return chosen;
+    },
+    configureVector(patch) {
+      const config = memory.configureVector(patch);
+      const values = settingsValues[KERNEL_SETTINGS_ID] ??= {};
+      for (const [key, value] of Object.entries(config)) values[`memory.vector.${key}`] = value;
+      return config;
+    },
+
+    conversationStats() { return conversation.stats({includeWindows:true}); },
     snapshot() {
       return {
         mode: memory.mode,

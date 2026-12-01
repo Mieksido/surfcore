@@ -17,9 +17,6 @@ export function classifyVoiceError(input = {}) {
   const code = String(input.code ?? '');
   const message = String(input.message ?? '');
 
-  if (status === 502 || /synthesis|合成/i.test(message)) {
-    return { kind: 'engine-failed', retryable: true, hint: '语音引擎没起或挂了：到语音页点「启动」，或换另一个包试试' };
-  }
   if (status === 404 || code === 'ENOENT') {
     return { kind: 'library-miss', retryable: false, hint: '语音库里没有这条：换一条，或用文字发' };
   }
@@ -31,6 +28,9 @@ export function classifyVoiceError(input = {}) {
   }
   if (/credential|key|token|鉴权|401|403/i.test(`${message} ${code}`) || status === 401 || status === 403) {
     return { kind: 'credential', retryable: false, hint: '云端凭据没配好：到语音页填 AppID/AccessKey（不要贴到聊天里）' };
+  }
+  if (status === 502 || /synthesis|合成/i.test(message)) {
+    return { kind: 'engine-failed', retryable: true, hint: '语音引擎没起或挂了：到语音页点「启动」，或换另一个包试试' };
   }
   return { kind: 'unknown', retryable: true, hint: '语音没发出去：可以先打字，稍后再试' };
 }

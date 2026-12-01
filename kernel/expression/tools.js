@@ -81,6 +81,20 @@ export const TOOLS = Object.freeze([
     }),
   },
   {
+    name: 'save_image',
+    description: '把当前收到的值得保留的图片收藏到图储。仅给媒体编号和说明，不复制图片。默认只在主人私密场景使用，公开许可由主人管理。',
+    parameters: { type: 'object', properties: { mediaId: { type: 'string' }, title: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } }, note: { type: 'string' } }, required: ['mediaId'] },
+    produces: 'intent',
+    build: (a = {}) => ({ kind: 'collect_image', mediaId: String(a.mediaId || ''), title: String(a.title || ''), tags: Array.isArray(a.tags) ? a.tags.map(String) : [], note: String(a.note || '') }),
+  },
+  {
+    name: 'send_stored_image',
+    description: '从图储中按说明或标签挑选一张获准在当前场景使用的图片。没有合适的图则不发送，实际投递由外部模块完成。',
+    parameters: { type: 'object', properties: { text: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } }, usage: { type: 'string', enum: ['image', 'sticker', 'all'] } } },
+    produces: 'intent',
+    build: (a = {}) => ({ kind: 'send_media', imageQuery: { text: String(a.text || ''), tags: Array.isArray(a.tags) ? a.tags.map(String) : [], usage: ['image', 'sticker'].includes(a.usage) ? a.usage : 'all' }, caption: '' }),
+  },
+  {
     name: 'learn_word',
     description: '遇到不认识的说法，先记成候选（不会马上用，要管理员确认）。',
     parameters: {

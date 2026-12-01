@@ -33,10 +33,17 @@ export function createClosure({ idleMs, maxTurns, now = () => Date.now() } = {})
   };
 
   return {
+    configure(patch) { Object.assign(cfg, patch); return { ...cfg }; },
     /** 每来一条消息就记一次 */
     touch(channel, at) {
       const s = of(channel);
-      s.lastAt = Number(at) || now();
+      const t = Number(at) || now();
+      // 长时间安静后再收到消息，按新一段重新计轮；不为旧对话补发收尾消息。
+      if (s.lastAt && t - s.lastAt >= cfg.idleMs) {
+        s.closedAt = s.lastAt + cfg.idleMs;
+        s.turns = 0;
+      }
+      s.lastAt = t;
       s.turns += 1;
       return s;
     },

@@ -58,6 +58,7 @@ export function createTurnGuard({ windowMs, maxPerWindow, minGapMs, now = () => 
     /** 诊断：某个人现在窗口里有几轮 */
     countOf(actor) { return prune(String(actor ?? ''), now()).length; },
     config() { return { ...cfg }; },
+    configure(patch) { Object.assign(cfg, patch); return { ...cfg }; },
     reset() { recent.clear(); },
   };
 }

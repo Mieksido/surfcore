@@ -1,0 +1,40 @@
+{
+  "schema": "surfcore.information-flow/1",
+  "id": "level-two-consent",
+  "name": "一/二级闸门判断信息流",
+  "entry": "gate-request",
+  "edges": [
+    [
+      "gate-request",
+      "action-context"
+    ],
+    [
+      "action-context",
+      "persona-decision"
+    ],
+    [
+      "persona-decision",
+      "consent-allow"
+    ],
+    [
+      "persona-decision",
+      "consent-deny"
+    ],
+    [
+      "persona-decision",
+      "consent-unknown"
+    ],
+    [
+      "consent-allow",
+      "request-receipt"
+    ],
+    [
+      "consent-deny",
+      "request-receipt"
+    ],
+    [
+      "consent-unknown",
+      "request-receipt"
+    ]
+  ]
+}

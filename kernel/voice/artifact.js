@@ -50,13 +50,27 @@ function normalizeRuntime(raw) {
     if (interpreter && !entry) return { ok: false, error: { code: 'voice-model.bad-entry', message: '解释器 runtime 必须声明工件内 entry' } };
     const cwd = raw.cwd ? safeModelPath(raw.cwd) : '';
     if (raw.cwd && !cwd) return { ok: false, error: { code: 'voice-model.bad-cwd', message: 'runtime.cwd 必须是工件内的相对路径' } };
+    let preStart = null;
+    if (raw.preStart != null) {
+      const pre = raw.preStart;
+      const preCommand = safeModelPath(pre?.command), preCwd = pre?.cwd ? safeModelPath(pre.cwd) : '';
+      if (!pre || typeof pre !== 'object' || Array.isArray(pre) || !preCommand || (pre.cwd && !preCwd) || !pre.endpoint) {
+        return { ok: false, error: { code: 'voice-model.bad-prestart', message: '辅助运行时必须声明工件内命令、工作目录和就绪地址', hint: '请模型包制作者补齐 runtime.preStart；不会猜测启动方式' } };
+      }
+      preStart = {
+        command: preCommand, cwd: preCwd, endpoint: clean(pre.endpoint, 300).replace(/\/+$/, ''),
+        args: Array.isArray(pre.args) ? pre.args.map((a) => clean(a, 300)).filter(Boolean).slice(0, 32) : [],
+        env: pre.env && typeof pre.env === 'object' && !Array.isArray(pre.env)
+          ? Object.fromEntries(Object.entries(pre.env).slice(0, 40).map(([k, v]) => [clean(k, 80), clean(v, 2000)])) : {},
+      };
+    }
     return {
       ok: true,
       value: {
         kind: 'process', transport: 'http', command, entry, cwd,
         args: Array.isArray(raw.args) ? raw.args.map((a) => clean(a, 300)).filter(Boolean).slice(0, 32) : [],
         endpoint: clean(raw.endpoint, 300).replace(/\/+$/, ''),
-        path, bodyTemplate,
+        path, bodyTemplate, preStart,
       },
     };
   }
@@ -96,6 +110,11 @@ export function normalizeModelManifest(raw = {}) {
   if (collected.bad.length) return { ok: false, error: { code: 'voice-model.bad-file', message: collected.bad[0] } };
   const runtime = normalizeRuntime(raw.runtime);
   if (!runtime.ok) return runtime;
+  if (runtime.value?.preStart) {
+    const file = collected.files.find((f) => f.path === runtime.value.preStart.command);
+    if (!file) return { ok: false, error: { code: 'voice-model.command-unhashed', message: '辅助运行时命令必须在 files 中声明 SHA256', hint: '请模型包制作者补齐辅助启动文件及其摘要；原模型保留' } };
+    runtime.value.preStart.commandSha256 = file.sha256;
+  }
   return { ok: true, value: { kind: MODEL_ARTIFACT_KIND, model, version, voiceId, files: collected.files, runtime: runtime.value } };
 }
 

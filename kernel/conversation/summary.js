@@ -1,3 +1,4 @@
+import {summaryInstruction} from '../session-prompts.js';
 /**
  * 对话摘要：把"窗口挤出去的旧轮次"压成一段事实摘要
  * ============================================================================
@@ -53,7 +54,7 @@ export function buildSummaryPrompt({ previous = '', turns = [], maxChars = DEFAU
   ].filter(Boolean).join('\n');
 
   return {
-    system: '你是对话摘要器。只输出摘要正文，不要解释，不要加引号，不要输出“摘要：”。',
+    system: summaryInstruction,
     user,
     turns: list.length,
   };

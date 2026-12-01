@@ -1,0 +1,9 @@
+/** 本地生图候选：显存上限16GB；运行门槛是调研档，不是本站实测承诺。 */
+export const localImageCandidates = Object.freeze([
+  { tier: '16GB', name: 'Z-Image-Turbo 原版或较轻量化', detail: '6B。模型卡称可在16GB消费级显卡运行；优先从官方模型卡/许可准备完整ZIP。速度与显存余量取决于分辨率、文本编码器和运行时。', license: '模型卡标注Apache-2.0；每个ZIP仍需核对权重、运行时及组件许可证。', url: 'https://huggingface.co/Tongyi-MAI/Z-Image-Turbo' },
+  { tier: '8GB', name: 'Z-Image-Turbo Q4 量化 + CPU卸载', detail: '可先试Q4配置和较低分辨率；比4GB方案有更多余量。官方没有保证8GB最低需求，本站也未实测，速度与兼容性待验证。', license: '量化包来源和组件需逐项核验；不随插件分发。', url: 'https://github.com/leejet/stable-diffusion.cpp/wiki/How-to-Use-Z%E2%80%90Image-on-a-GPU-with-Only-4GB-VRAM' },
+  { tier: '6GB', name: 'Stable Diffusion 1.x 低显存方案', detail: '可优先准备SD 1.4等较轻模型。优化项目报告RTX 2060（6GB）以512×512生成时占用低于2.4GB；这是旧项目报告，本站未复测。也可尝试Z-Image Q3/Q4卸载方案，但尚无本站6GB验收。', license: 'SD 1.4为CreativeML OpenRAIL-M开放权重，附使用限制；运行程序及其他模型分别核验。用户自行导入完整ZIP。', url: 'https://github.com/basujindal/stable-diffusion' },
+  { tier: '4GB', name: 'Z-Image-Turbo Q3/Q4 + CPU卸载', detail: '项目指南提供4GB配置：量化权重、Qwen3-4B编码器Q4_K_M，配合CPU卸载；示例512×1024。还可选较轻的SD 1.x从512×512单张尝试。两条路线都未在本机实测；系统内存与运行时也影响能否运行。', license: 'Z-Image模型卡标注Apache-2.0；SD 1.4为附使用限制的OpenRAIL-M。量化文件、编码器、VAE和运行程序各自核验。', url: 'https://github.com/leejet/stable-diffusion.cpp/wiki/How-to-Use-Z%E2%80%90Image-on-a-GPU-with-Only-4GB-VRAM' },
+  { tier: '2GB实验档', name: 'Stable Diffusion 低显存历史路线', detail: '2022年有920MX 2GB用户借助lowvram和CPU卸载运行的记录，约11秒一步；没有明确分辨率和权重版本。仅作SD 1.x适配的实验线索，不能保证当前Windows、任意2GB显卡可用，也不代表Z-Image能在2GB运行。', license: '具体权重尚待选定；SD 1.4基线为CreativeML OpenRAIL-M，附使用限制。尚无验收完成的2GB模型ZIP。', url: 'https://github.com/AUTOMATIC1111/stable-diffusion-webui/discussions/4580' },
+  { tier: '纯CPU备选', name: 'Z-Image-Turbo量化 + 纯CPU推理', detail: 'stable-diffusion.cpp支持CPU后端；4GB指南本身仍使用显卡与CPU卸载，不能当作纯CPU实测。需要充足系统内存，速度可能很慢；仅作无显卡备选，没有固定最低内存保证。', license: '模型卡标注Apache-2.0；用户仍需核验具体量化文件与运行程序许可证。', url: 'https://github.com/leejet/stable-diffusion.cpp' },
+]);

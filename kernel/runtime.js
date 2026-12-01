@@ -34,6 +34,11 @@ export function createKernelRuntime({
   let tickTimer = null;
   let vectorTimer = null;
   let vectorFlight = null;
+  let tickFlight = null;
+  let startFlight = null;
+  let stopFlight = null;
+  let generation = 0;
+  let lastError = null;
   const log = (level, message) => { try { onLog(level, message); } catch {} };
 
   function arm(fn, ms) {
@@ -42,18 +47,41 @@ export function createKernelRuntime({
     return h;
   }
 
+  function saved() {
+    const result = kernel.save();
+    if (result?.ok === false) throw new Error(result.error?.message || result.error || '保存被拒绝');
+    if (kernel.degraded) throw new Error('状态处于写保护，未写入正式状态');
+    return result;
+  }
+
+  function schedule(kind, ms, token) {
+    if (!started || token !== generation || Number(ms) <= 0) return;
+    const timer = arm(async () => {
+      if (!started || token !== generation) return;
+      if (kind === 'tick') await tickOnce(); else await flushVectors();
+      schedule(kind, ms, token);
+    }, Number(ms));
+    if (kind === 'tick') tickTimer = timer; else vectorTimer = timer;
+  }
+
   async function tickOnce() {
+    if (tickFlight) return tickFlight;
+    tickFlight = Promise.resolve().then(async () => {
     try {
-      const out = kernel.tick();
+      const out = await kernel.tick();
       if (Number(saveEveryMs) > 0 && now() - lastSave >= Number(saveEveryMs)) {
-        kernel.save();
+        saved();
         lastSave = now();
       }
+      lastError = null;
       return out;
     } catch (error) {
+      lastError = { code: 'runtime.tick-failed', message: '内核周期任务或保存失败', hint: '检查状态目录和运行日志后重试', retryable: true };
       log('error', `内核 tick 失败：${error?.message ?? error}`);
       return { error: String(error?.message ?? error) };
     }
+    }).finally(() => { tickFlight = null; });
+    return tickFlight;
   }
 
   async function flushVectors() {
@@ -69,10 +97,8 @@ export function createKernelRuntime({
       } catch (error) {
         log('error', `向量编码失败：${error?.message ?? error}`);
         return { ok: false, encoded: 0, failed: 0, error: { code: 'runtime.vector-failed', message: String(error?.message ?? error) } };
-      } finally {
-        vectorFlight = null;
       }
-    })();
+    })().finally(() => { vectorFlight = null; });
     return vectorFlight;
   }
 
@@ -80,44 +106,55 @@ export function createKernelRuntime({
     get started() { return started; },
 
     async start({ emit = () => {}, log: systemLog = () => {} } = {}) {
+      if (stopFlight) await stopFlight;
+      if (startFlight) { await startFlight; return { started: false, reason: 'already-started' }; }
       if (started) return { started: false, reason: 'already-started' };
+      startFlight = (async () => {
       const packs = await system.start({ emit, log: systemLog });
       started = true;
       startedAt = now();
       lastSave = now();
-      if (Number(tickMs) > 0) {
-        tickTimer = arm(() => { void tickOnce(); }, Number(tickMs));
-      }
-      if (Number(vectorEveryMs) > 0) {
-        vectorTimer = arm(() => { void flushVectors(); }, Number(vectorEveryMs));
-      }
+      const token = ++generation;
+      schedule('tick', tickMs, token);
+      schedule('vector', vectorEveryMs, token);
       log('info', '内核运行时已启动');
       return { started: true, packs };
+      })();
+      try { return await startFlight; } finally { startFlight = null; }
     },
 
     tickOnce,
     flushVectors,
 
     async stop() {
+      if (startFlight) await startFlight;
+      if (stopFlight) return stopFlight;
       if (!started) return { stopped: false, reason: 'not-started' };
+      started = false;
+      generation += 1;
+      stopFlight = (async () => {
       if (tickTimer !== null) { try { clearTimer(tickTimer); } catch {} tickTimer = null; }
       if (vectorTimer !== null) { try { clearTimer(vectorTimer); } catch {} vectorTimer = null; }
       // 先等在飞的编码落地，再停止系统/保存，避免“保存后又被写一次索引”
       if (vectorFlight) { try { await vectorFlight; } catch {} }
+      if (tickFlight) { try { await tickFlight; } catch {} }
       const errors = [];
       try { if (typeof system.flush === 'function') await system.flush(); } catch (error) { errors.push({ stage: 'flush', message: String(error?.message ?? error) }); }
       try { await system.stop(); } catch (error) { errors.push({ stage: 'stop', message: String(error?.message ?? error) }); }
-      try { kernel.save(); } catch (error) { errors.push({ stage: 'save', message: String(error?.message ?? error) }); }
+      try { saved(); } catch (error) { errors.push({ stage: 'save', message: String(error?.message ?? error), code: 'runtime.save-failed', hint: '检查写入锁和磁盘后重试保存' }); }
       started = false;
       const out = { stopped: true, errors };
       if (errors.length) log('error', `内核运行时停止有 ${errors.length} 个错误`);
       else log('info', '内核运行时已停止并保存');
       return out;
+      })();
+      try { return await stopFlight; } finally { stopFlight = null; }
     },
 
     status() {
       return {
         started,
+        lastError,
         uptimeMs: started ? Math.max(0, now() - startedAt) : 0,
         mode: kernel.memory?.mode ?? null,
         records: typeof kernel.snapshot === 'function' ? kernel.snapshot().records : null,

@@ -29,26 +29,26 @@ export function createVoiceEngine({ transport, cfg = {} } = {}) {
      * @param {object} input { text, voiceId }
      * @returns {Promise<{ok:boolean, bytes?:Buffer, path?:string, format?:string, error?:object}>}
      */
-    async speak({ text = '', voiceId = '' } = {}) {
+    async speak({ text = '', voiceId = '', signal } = {}) {
       const built = buildSynthRequest({ text, voiceId }, cfg);
       if (!built.ok) return { ok: false, error: built.error };
 
       let res;
       try {
-        res = await transport.synthesize(built.request);
+        res = await transport.synthesize({ ...built.request, signal });
       } catch (error) {
         const cls = classifyVoiceError({ message: String(error?.message ?? error) });
         return { ok: false, error: cls };
       }
 
       if (res?.ok === true) {
-        if (res.bytes) return { ok: true, bytes: res.bytes, format: built.request.format, durationMs: Number(res.durationMs) > 0 ? Number(res.durationMs) : null };
+        if (res.bytes) return { ok: true, bytes: res.bytes, format: Object.hasOwn(res, 'format') ? res.format : built.request.format, mimeType: res.mimeType, durationMs: Number(res.durationMs) > 0 ? Number(res.durationMs) : null };
         if (res.path) return { ok: true, path: String(res.path), format: built.request.format };
         return { ok: false, error: { kind: 'engine-failed', retryable: true, hint: '合成成功但没给音频（检查服务返回）' } };
       }
 
       const cls = classifyVoiceError({ status: res?.status, code: res?.error?.code, message: String(res?.error?.message ?? res?.message ?? '') });
-      return { ok: false, error: res?.error ?? cls };
+      return { ok: false, error: { ...cls, ...(res?.error && typeof res.error === 'object' ? res.error : {}) } };
     },
   };
 }

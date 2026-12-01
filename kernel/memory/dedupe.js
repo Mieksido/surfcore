@@ -45,12 +45,11 @@ export function findDuplicate(record = {}, existing = [], { windowMs, now = () =
 
   for (const old of existing) {
     if (!old) continue;
-    // ① 平台编号相同：最硬的判据
-    if (record.externalId && old.externalId && String(old.externalId) === String(record.externalId)) return old;
-
     const of = old.from ?? {};
     if (String(of.adapter ?? '') !== String(f.adapter ?? '')) continue;
     if (String(of.channel ?? '') !== String(f.channel ?? '')) continue;
+    if (of.kind !== f.kind) continue;
+    if (record.externalId && old.externalId && String(old.externalId) === String(record.externalId)) return old;
     if (String(of.actor ?? '') !== String(f.actor ?? '')) continue;
 
     // ② 窗口内 + 同文本

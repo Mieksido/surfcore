@@ -50,7 +50,8 @@ function fromHttp(status, payload) {
     code || ('voice-control.http-' + status),
     e.message || ('语音服务失败（HTTP ' + status + '）'),
     e.hint || (status >= 500 ? '稍后重试；如果持续这样，请联系管理员' : '按提示修正后重试'),
-    { retryable: e.retryable === true || status >= 500, missing: e.missing, detail: e.detail },
+    { retryable: e.retryable === true || status >= 500, missing: e.missing, detail: e.detail,
+      unknown: ['voice.http.timeout', 'voice.http.network', 'voice.audio.read-failed', 'voice.http.cancelled', 'voice-model.state-changed'].includes(code) },
   );
 }
 
@@ -87,7 +88,7 @@ export async function voiceControlRequest(options) {
     try { payload = text ? JSON.parse(text) : null; } catch (error) { payload = null; }
     if (!res.ok) return { ok: false, status: res.status, error: fromHttp(res.status, payload) };
     if (!payload || typeof payload !== 'object') {
-      return { ok: false, status: res.status, error: voiceControlErr('VOICE_CONTROL_BAD_JSON', '语音代理返回非 JSON', '确认同源代理版本', { retryable: true }) };
+      return { ok: false, status: res.status, error: voiceControlErr('VOICE_CONTROL_BAD_JSON', '语音代理返回非 JSON', '刷新状态核对，不要重复提交', { retryable: true, unknown: true }) };
     }
     if (payload.ok === false) return { ok: false, status: res.status, error: fromHttp(res.status, payload) };
     return { ok: true, status: res.status, data: payload };
@@ -104,16 +105,31 @@ export async function voiceControlRequest(options) {
 }
 
 export const voiceControlApi = {
+  openSourceFolder: () => voiceControlRequest({ path: '/source-folder/open', method: 'POST', body: {} }),
   status: (opts) => voiceControlRequest(Object.assign({}, opts || {}, { path: '/status', timeoutMs: 15000 })),
   models: (opts) => voiceControlRequest(Object.assign({}, opts || {}, { path: '/models', timeoutMs: 15000 })),
   providers: (opts) => voiceControlRequest(Object.assign({}, opts || {}, { path: '/providers', timeoutMs: 15000 })),
-  load: (opts) => { const o = opts || {}; return voiceControlRequest(Object.assign({}, o, { path: '/models/load', method: 'POST', body: { modelId: o.modelId }, timeoutMs: 75000 })); },
+  // 辅助模型 180s + 主服务 60s + 失败清理 15s，另留请求往返余量。
+  load: (opts) => { const o = opts || {}; return voiceControlRequest(Object.assign({}, o, { path: '/models/load', method: 'POST', body: { modelId: o.modelId }, timeoutMs: 260000 })); },
   unload: (opts) => { const o = opts || {}; return voiceControlRequest(Object.assign({}, o, { path: '/models/unload', method: 'POST', body: { modelId: o.modelId }, timeoutMs: 30000 })); },
+  detach: ({ modelId }) => voiceControlRequest({ path: '/models/detach', method: 'POST', body: { modelId } }),
   select: (opts) => { const o = opts || {}; return voiceControlRequest(Object.assign({}, o, { path: '/models/select', method: 'POST', body: { modelId: o.modelId }, timeoutMs: 15000 })); },
   relink: (opts) => { const o = opts || {}; return voiceControlRequest(Object.assign({}, o, { path: '/models/relink', method: 'POST', body: { modelId: o.modelId, dir: o.dir }, timeoutMs: 130000 })); },
-  probe: (opts) => { const o = opts || {}; return voiceControlRequest(Object.assign({}, o, { path: '/models/probe', method: 'POST', body: { modelId: o.modelId, text: o.text }, timeoutMs: 130000 })); },
+  probe: async (opts) => {
+    const o = opts || {};
+    const result = await voiceControlRequest(Object.assign({}, o, { path: '/models/probe', method: 'POST', body: { modelId: o.modelId, text: o.text }, timeoutMs: 130000 }));
+    const bytes = result.data?.bytes?.data;
+    if (result.ok && (!Array.isArray(bytes) || !bytes.length || bytes.length > 32 * 1024 * 1024 || !bytes.every(n => Number.isInteger(n) && n >= 0 && n <= 255))) {
+      return { ok: false, error: voiceControlErr('VOICE_AUDIO_RESPONSE_INVALID', '没有收到完整的试听音频', '结果未知；检查服务状态后再决定是否重新合成', { unknown: true, retryable: true }) };
+    }
+    return result;
+  },
   synthesize: (opts) => { const o = opts || {}; return voiceControlRequest(Object.assign({}, o, { path: '/models/synthesize', method: 'POST', body: { modelId: o.modelId, text: o.text, voiceId: o.voiceId || undefined }, timeoutMs: 130000 })); },
   importModel: (opts) => { const o = opts || {}; return voiceControlRequest(Object.assign({}, o, { path: '/models/import', method: 'POST', body: o.payload, timeoutMs: 20 * 60 * 1000 })); },
+  submitImport: (opts) => { const o = opts || {}; return voiceControlRequest(Object.assign({}, o, { path: '/models/import', method: 'POST', body: { ...o.payload, background: true, requestId: o.requestId }, timeoutMs: 15000 })); },
+  jobs: (signal) => voiceControlRequest({ path: '/import-jobs', signal }),
+  importJob: (opts) => voiceControlRequest({ path: '/import-jobs/' + encodeURIComponent(opts.jobId), signal: opts.signal }),
+  cancelImport: (opts) => voiceControlRequest({ path: '/import-jobs/' + encodeURIComponent(opts.jobId) + '/cancel', method: 'POST', body: {} }),
   saveProvider: (opts) => { const o = opts || {}; return voiceControlRequest(Object.assign({}, o, { path: '/providers', method: 'POST', body: o.provider, timeoutMs: 20000 })); },
   deleteProvider: (opts) => { const o = opts || {}; return voiceControlRequest(Object.assign({}, o, { path: '/providers/' + encodeURIComponent(o.id), method: 'DELETE', timeoutMs: 20000 })); },
 };
@@ -130,36 +146,16 @@ export function voiceKindLabel(kind) {
   return kind === 'cloud' ? '服务商' : '本地';
 }
 
-/**
- * 宿主原生选择器（不是语音控制面接口）。
- * 后端 import 只接受本机路径；没有上传接口，所以这里只能让宿主弹系统选择框。
- * 目前宿主 browse 路由只支持固定 filter 枚举；zip 暂借用 embedding-pack 的 *.zip 过滤。
- */
-export async function browseLocalPath(opts) {
-  const o = opts || {};
-  const mode = o.mode === 'dir' ? 'dir' : 'file';
-  const params = new URLSearchParams();
-  params.set('mode', mode);
-  params.set('title', String(o.title || (mode === 'file' ? '选择语音模型文件' : '选择模型安装目录')));
-  if (mode === 'file' && o.zipOnly !== false) params.set('filter', 'embedding-pack');
+/** 正式宿主异步窗口回执，ZIP 和目录分别选择。 */
+export async function browseLocalPath(opts, request = requestNativeWindow, controller = new AbortController()) {
+  const path = opts.mode === 'dir' ? '/folder' : '/zip';
   try {
-    const res = await fetch('/dsh-surfcore/api/browse?' + params.toString(), {
-      method: 'GET', credentials: 'same-origin', cache: 'no-store',
-    });
-    const text = await res.text();
-    let body = null;
-    try { body = text ? JSON.parse(text) : null; } catch (error) { body = null; }
-    if (!res.ok) {
-      return { ok: false, error: voiceControlErr('VOICE_BROWSE_FAILED', '系统文件选择器不可用', '确认 DSH 在本机桌面运行后重试', { retryable: true }) };
-    }
-    if (!body || body.ok !== true) {
-      if (body && body.cancelled === true) return { ok: false, cancelled: true };
-      return { ok: false, error: voiceControlErr('VOICE_BROWSE_FAILED', (body && body.error) || '没有选到路径', '重新打开选择器，或换一个位置', { retryable: true }) };
-    }
-    const path = String(body.path || '').trim();
-    if (!path) return { ok: false, error: voiceControlErr('VOICE_BROWSE_EMPTY', '选择器没有返回路径', '重新选择', { retryable: true }) };
-    return { ok: true, path };
-  } catch (error) {
-    return { ok: false, error: voiceControlErr('VOICE_BROWSE_UNREACHABLE', '系统文件选择器不可达', '确认 DSH 与本机桌面会话正常后重试', { retryable: true, unknown: true }) };
+    const reply = await request(path, { base: '/surfcore-api/model-files', domain: 'model-files', label: '模型文件选择器' }, controller);
+    if (controller.signal.aborted || reply.data?.cancelled) return { ok: false, cancelled: true };
+    if (reply.ok && reply.data?.path) return { ok: true, path: reply.data.path };
+    return { ok: false, error: reply.error || voiceControlErr('VOICE_BROWSE_EMPTY', '选择器没有返回路径', '重新选择') };
+  } catch {
+    if (controller.signal.aborted) return { ok: false, cancelled: true };
+    return { ok: false, error: voiceControlErr('VOICE_BROWSE_UNREACHABLE', '未收到系统窗口回执', '重新浏览文件或目录', { retryable: true, unknown: true }) };
   }
 }

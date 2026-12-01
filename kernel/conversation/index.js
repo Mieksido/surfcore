@@ -137,13 +137,14 @@ export function createConversationWindow({ maxTurns, maxChars, maxPending, now =
     },
 
     /** 诊断 */
-    stats() {
+    stats({includeWindows = false} = {}) {
       let turns = 0;
       let pendingTurns = 0;
       for (const list of buckets.values()) turns += list.length;
       for (const list of pending.values()) pendingTurns += list.length;
       return {
         channels: buckets.size,
+        ...(includeWindows && {windows:Array.from(buckets, ([channel, rows]) => ({turns:rows.length, pending:pending.get(channel)?.length ?? 0}))}),
         turns,
         pending: pendingTurns,
         summaries: summaries.size,

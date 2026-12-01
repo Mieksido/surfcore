@@ -18,6 +18,7 @@ import { localDayKey, minutesOfDay, inQuietHours, quietEndAfter } from './clock.
 
 export const PURPOSE_NEEDS = Object.freeze(['share', 'ask', 'invite', 'confide', 'curious', 'followup']);
 export const DEFAULT_PURPOSE_CONFIG = Object.freeze({
+  enabled: true,
   quietStart: '23:30',
   quietEnd: '08:30',
   maxPerDay: 4,
@@ -42,6 +43,7 @@ export function topicKey(text) {
 
 export function createPurpose({ config = DEFAULT_PURPOSE_CONFIG, now = () => Date.now() } = {}) {
   const cfg = { ...DEFAULT_PURPOSE_CONFIG, ...config };
+  const startedAt = now();
   const state = {
     day: localDayKey(now()),
     countToday: 0,
@@ -52,6 +54,7 @@ export function createPurpose({ config = DEFAULT_PURPOSE_CONFIG, now = () => Dat
     pending: [],        // 待发
     history: [],        // 已发
     lastSkip: null,
+    lastDriveAt: now(),
   };
 
   function ensureDay() {
@@ -66,10 +69,16 @@ export function createPurpose({ config = DEFAULT_PURPOSE_CONFIG, now = () => Dat
     }
     return state.nextFireAt;
   }
-  if (!state.nextFireAt) planNextFire();
+  if (!state.nextFireAt) {
+    state.nextFireAt = now() + cfg.firstDelayMs;
+    if (inQuietHours(new Date(state.nextFireAt), cfg.quietStart, cfg.quietEnd))
+      state.nextFireAt = quietEndAfter(new Date(state.nextFireAt), cfg.quietStart, cfg.quietEnd).getTime();
+  }
 
   return {
     get state() { return state; },
+    config() { return { ...cfg }; },
+    configure(patch) { Object.assign(cfg, patch); return { ...cfg }; },
 
     /** 从落盘内容恢复（只恢复数据和排程，不恢复"正在进行的"副作用） */
     restore(snapshot) {
@@ -86,9 +95,12 @@ export function createPurpose({ config = DEFAULT_PURPOSE_CONFIG, now = () => Dat
      */
     canFire(ctx = {}) {
       ensureDay();
+      if (cfg.enabled === false) return { ok: false, reason: 'disabled' };
       if (inQuietHours(new Date(now()), cfg.quietStart, cfg.quietEnd)) return { ok: false, reason: 'quiet-hours' };
       if (state.countToday >= cfg.maxPerDay) return { ok: false, reason: 'daily-cap' };
+      if (startedAt + cfg.firstDelayMs > now()) return { ok: false, reason: 'cooldown' };
       if (state.nextFireAt > now()) return { ok: false, reason: 'cooldown' };
+      if (state.history.length && Number(state.history.at(-1).at) + cfg.minGapMs > now()) return { ok: false, reason: 'cooldown' };
       if (ctx.budgetOk === false) return { ok: false, reason: 'budget' };
       if (ctx.ownerBusy === true) return { ok: false, reason: 'owner-busy' };
       return { ok: true, reason: 'ok' };
@@ -101,6 +113,7 @@ export function createPurpose({ config = DEFAULT_PURPOSE_CONFIG, now = () => Dat
         const v = Number(state.drives[k]) || 0;
         state.drives[k] = Math.max(DRIVE_MIN, Math.min(DRIVE_MAX, v + (DRIVE_RISE[k] ?? 0.01) * h));
       }
+      state.lastDriveAt = Math.max(Number(state.lastDriveAt) || 0, now());
       return { ...state.drives };
     },
 
@@ -119,12 +132,13 @@ export function createPurpose({ config = DEFAULT_PURPOSE_CONFIG, now = () => Dat
           risk: m.risky ? 'high' : 'low',
           need: m.need ?? 'share',
           text: String(m.text ?? m.topic ?? '').slice(0, 120),
+          observationKey: key,
           status: 'hypothesis',
         });
       }
       // 观察次数越多，置信度越高（但封顶，避免"一次视频=永久欲望"）
       for (const g of state.goals) {
-        const o = state.observations.find((x) => x.key.startsWith(`${g.owner}:`));
+        const o = state.observations.find((x) => x.key === (g.observationKey ?? `${g.owner}:${topicKey(g.text)}`));
         if (o) g.confidence = Math.min(0.9, 0.4 + o.hits * 0.1);
       }
       state.goals = [...state.goals, ...fresh].slice(-40);
@@ -135,13 +149,14 @@ export function createPurpose({ config = DEFAULT_PURPOSE_CONFIG, now = () => Dat
      * 选一个目的：置信度 × 当前驱动，且避开最近说过的话题。
      * 话题多样性在这里做——不是靠"随机"，是靠"最近说过的先扣掉"。
      */
-    select(materials = []) {
+    select(materials = [], accepts = () => true) {
       this.formGoals(materials);
       const recent = state.history
         .filter((h) => now() - (Number(h.at) || 0) <= TOPIC_REPEAT_MS)
         .map((h) => h.topic ?? topicKey(h.text));
       const candidates = state.goals
         .filter((g) => g.status === 'hypothesis')
+        .filter(accepts)
         .filter((g) => !recent.includes(topicKey(g.text)))
         .map((g) => {
           const drive = Number(state.drives[g.need]) || 0.3;

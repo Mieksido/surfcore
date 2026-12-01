@@ -1,0 +1,14 @@
+{
+  "schema": "surfcore.information-flow/1",
+  "id": "information-purpose",
+  "name": "信息——目的生成信息流",
+  "entry": "recognition",
+  "edges": [
+    ["recognition", "analysis"],
+    ["analysis", "confirmed-memory"],
+    ["analysis", "worldview-training"],
+    ["analysis", "value-training"],
+    ["analysis", "ideal-training"],
+    ["analysis", "behavior"]
+  ]
+}

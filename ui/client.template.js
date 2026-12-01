@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/surfcore-ui',
+  id: 'surfcore',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -10,6 +10,96 @@ window.__ModuleLoader__.load({
 
     /* 语音控制面 API 层（src/lib/voice-control.js，构建时内联） */
     /* __VOICE_CONTROL_LIB__ */
+    /* __LEXICON_LIB__ */
+    /* __BRAIN_LIB__ */
+    /* __REFLEX_LIB__ */
+    /* __PICTURES_LIB__ */
+    /* __IMAGE_LIB__ */
+    /* __SENSES_LIB__ */
+    /* __FLOATING_SHELL__ */
+    function ModuleFoldButton({expanded, onToggle, bodyId, title, className, children}) {
+      const action = expanded ? '收起' : '展开';
+      return h('button', {type:'button', className, onClick:onToggle, 'aria-expanded':expanded,
+        'aria-controls':bodyId, 'aria-label':action+' '+title}, children,
+        h('span', {className:'sc-module-fold-label', 'aria-hidden':true}, action));
+    }
+    const modelResourceNote = '听觉、视觉可以导入本地模型，语音的本地模型和服务商模型均需导入，向量记忆有一个运行时 ZIP 和三个可选的本地模型。本地和服务商两种方式都须导入运行时 ZIP，使用本地方式时再选一个模型下载并导入。';
+    const modelResourceLinks = [
+      ['夸克网盘', 'https://pan.quark.cn/s/85db12754d9f?pwd=655J'],
+      ['百度网盘', 'https://pan.baidu.com/s/1MLDj7XfFsC8iCowmsus7bA?pwd=n1x5'],
+      ['迅雷网盘', 'https://pan.xunlei.com/s/VP7ZnYqQ_ZDiKpNPYNMrdbU5A1?pwd=pfjs#'],
+      ['UC网盘', 'https://drive.uc.cn/s/ce972856d8ce4'],
+    ];
+
+    function ModelResourceList() {
+      const [feedback, setFeedback] = useState('');
+      async function copyLink(name, url, address) {
+        try {
+          await navigator.clipboard.writeText(url);
+          setFeedback(name + '链接已复制');
+        } catch {
+          const selection = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(address);
+          selection.removeAllRanges();
+          selection.addRange(range);
+          let copied = false;
+          try { copied = document.execCommand('copy'); } catch {}
+          if (copied) selection.removeAllRanges();
+          setFeedback(copied ? name + '链接已复制' : '已选中链接，请手动复制');
+        }
+      }
+      return h('section', {className:'sc-model-resources'},
+        h('p', {className:'sc-resource-note'}, modelResourceNote),
+        h('ul', {className:'sc-resource-links'}, modelResourceLinks.map(([name,url]) =>
+          h('li', {key:name},
+            h('div', {className:'sc-resource-info'}, h('strong', null, name), h('span', {className:'sc-resource-address'}, url)),
+            h('div', {className:'sc-resource-actions'},
+              h('button', {type:'button',className:'sc-btn ghost',onClick:e=>copyLink(name,url,e.currentTarget.closest('li').querySelector('.sc-resource-address'))}, '复制链接'),
+              h('a', {className:'sc-btn',href:url,target:'_blank',rel:'noopener noreferrer'}, '默认浏览器打开'))))),
+        h('div', {className:'sc-resource-status',role:'status'}, feedback));
+    }
+
+    function VersionNotice() {
+      const dialog = useRef(null);
+      return h(React.Fragment, null,
+        h('button', {type:'button', className:'sc-btn sc-version-trigger', 'aria-haspopup':'dialog',
+          onClick:()=>dialog.current.showModal()}, '版本须知（必读）'),
+        h('dialog', {ref:dialog, className:'sc-zip-dialog sc-version-notice', 'aria-labelledby':'sc-version-notice-title',
+          onKeyDown:event=>{
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              dialog.current.close();
+            }
+          },
+          onContextMenu:event=>{event.preventDefault(); event.stopPropagation(); dialog.current.close();}},
+          h('h2', {id:'sc-version-notice-title'}, '您将在默认知悉以下内容的前提下使用当前版本的SurfCore'),
+          h('p', null, '当前版本非正式稳定版，而为开发版，完善性正在打磨，部分功能尚不完整。'),
+          h('p', null, '如果您只想作为普通正式用户使用SurfCore，则可能不会获得很好的使用体验，还请关注后续上线的正式版。'),
+          h('p', null, '如果您想成为开发者之一，可以根据管家系统——开发中的《开发者公约》制作喜欢的外接模块，以供后续正式版的用户使用。'),
+          h('footer', null, h('button', {type:'button', className:'sc-btn ghost', onClick:()=>dialog.current.close()}, '关闭'))));
+    }
+
+    function ModelResourceEntry() {
+      const dialog = useRef(null);
+      const [open, setOpen] = useState(false);
+      React.useLayoutEffect(() => {
+        if (!open) return;
+        const node = dialog.current;
+        node.showModal();
+        return () => node.close();
+      }, [open]);
+      return h('div', {className:'sc-resource-entry'},
+        h('button', {type:'button',className:'sc-btn','aria-haspopup':'dialog',onClick:()=>setOpen(true)}, '获取本地模型资源'),
+        open && h('dialog', {className:'sc-zip-dialog sc-resource-dialog',ref:dialog,'aria-label':'获取本地模型资源',
+          onCancel:e=>{ e.preventDefault(); setOpen(false); },
+          onContextMenu:e=>{ e.preventDefault(); e.stopPropagation(); setOpen(false); }},
+          h('header', {className:'sc-resource-header'}, h('h2', null, '获取本地模型资源'),
+            h('button', {type:'button',className:'sc-btn ghost',onClick:()=>setOpen(false)}, '关闭')),
+          h(ModelResourceList)));
+    }
+    /* __BUTLER_SHELL__ */
 
     /* 全局右键返回：输入控件内不触发，交给浏览器原生右键菜单。
        统一收口在这里，以后新增 input/textarea/contenteditable 自动生效。 */
@@ -28,36 +118,46 @@ window.__ModuleLoader__.load({
     }
 
     /* ┢�┢� 构建时注入的真数据（壳只陈列，不推断�?┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢� */
-    const ADAPTERS = __ADAPTERS__;
-    const ADAPTER_META = __ADAPTER_META__;
+    /* __MODULE_PLANETS__ */
+    /* __KERNEL_ABILITIES__ */
     const KERNEL_DATA = __KERNEL_DATA__;
     const MEMORY = __MEMORY_DATA__;
-    const IMPORTS = __IMPORTS__;
-    const BG = __BG__;
+    const BG_SHIFT = __BG_SHIFT__;
+    const BG_VIDEOS = __BG_VIDEOS__;
     const BUILD = __BUILD__;
 
     /* ┢�┢� 内核区块（照内核目录念） ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢� */
     const BLOCKS = [
+      { id: 'reflex', name: '条件反射', en: 'REFLEX', note: '目的 · 响应条件 · 限频 · 收尾', hue: 205 },
       { id: 'purpose', name: '目的', en: 'PURPOSE', note: '驱动 · 目标假设 · 观察账本 · 闭环', hue: 268 },
       { id: 'memory', name: '记忆', en: 'MEMORY', note: '写入流水线 · 双卡双线 · 联想 · 分节读', hue: 205 },
       { id: 'attention', name: '时机', en: 'ATTENTION', note: '唤醒分级 · 群分层 · 鱼群 · 合批 · 轮次守卫', hue: 172 },
-      { id: 'expression', name: '表达', en: 'EXPRESSION', note: '提示词 · 预算 · 工具面 · 模型往返 · 降级', hue: 190 },
-      { id: 'voice', name: '语音', en: 'VOICE', note: '闸门 · 路由 · 合成请求 · 引擎端口 · 语音库', hue: 300 },
+      { id: 'expression', name: '大脑', en: 'BRAIN', note: '选择模型 · 记忆与人格提示词 · 模型调用', hue: 190 },
+      { id: 'voice', name: '语音', en: 'VOICE', note: '语音合成 · 音色 · 试听', hue: 205 },
       { id: 'vision', name: '识图', en: 'VISION', note: '媒体摘要 · 图片/语音的文字稿', hue: 330 },
+      { id: 'sense-vision', name: '视觉', en: 'VISION', note: '图片理解 · 独立模型 · 识别记录', hue: 205 },
+      { id: 'sense-hearing', name: '听觉', en: 'HEARING', note: '语音转文字 · 独立模型 · 识别记录', hue: 205 },
       { id: 'lexicon', name: '黑话', en: 'LEXICON', note: '候选 · 确认 · 防注入 · 提取提示词', hue: 42 },
-      { id: 'sticker', name: '表情', en: 'STICKER', note: '收藏 · 18 类情绪 · 邻近匹配', hue: 15 },
+      { id: 'sticker', name: '图储', en: 'PICTURE LIBRARY', note: '收藏图片 · 表情素材 · 表达取用', hue: 205 },
+      { id: 'image-generation', name: '生图', en: 'IMAGE GENERATION', note: '选择模型 · 生成图片 · 后台任务', hue: 205 },
       { id: 'closure', name: '收尾', en: 'CLOSURE', note: '道别 · 安静 · 聊太久 → 结束点', hue: 240 },
       { id: 'settings', name: '设置', en: 'SETTINGS', note: '声明校验 · 阈值 · 导出导入', hue: 150 },
       { id: 'support', name: '支撑', en: 'SUPPORT', note: '审计 · 预算 · 身份 · 谁是谁 · 我是谁', hue: 220 },
     ];
 
     const GROUPS = [
-      { id: 'consciousness', name: '意识', en: 'CONSCIOUSNESS', note: '目的', hue: 268, blocks: ['purpose'] },
-      { id: 'memory', name: '记忆', en: 'MEMORY', note: '记忆', hue: 205, blocks: ['memory'] },
-      { id: 'senses', name: '感官', en: 'SENSES', note: '语音 · 识图', hue: 300, blocks: ['voice', 'vision'] },
-      { id: 'other', name: '其他', en: 'OTHER', note: '时机 · 表达 · 黑话 · 表情 · 收尾 · 设置 · 支撑', hue: 220,
-        blocks: ['attention', 'expression', 'lexicon', 'sticker', 'closure', 'settings', 'support'] },
+      { id: 'consciousness', name: '自主意识', en: 'CONSCIOUSNESS', note: '模式以后台为准', position: 'top', hue: 220, blocks: ['reflex'] },
+      { id: 'brain', name: '大脑', en: 'BRAIN', note: '模型 · 思考', position: 'left', hue: 205, blocks: ['expression'] },
+      { id: 'memory', name: '记忆', en: 'MEMORY', note: '长期记忆 · 检索', position: 'left', hue: 205, blocks: ['memory'] },
+      { id: 'senses', name: '感官', en: 'SENSES', note: '视觉 · 听觉', position: 'right', hue: 205, blocks: ['sense-vision', 'sense-hearing'] },
+      { id: 'voice', name: '表达', en: 'EXPRESSION', note: '语音 · 生图与图储', position: 'right', hue: 205, blocks: ['voice'], groups: ['pictures'] },
     ];
+    const PICTURES_GROUP = { id: 'pictures', name: '生图与图储', en: 'IMAGES', parent: 'voice',
+      note: '生图创建新图片，图储保管值得留下的图片，供表达时取用。', hue: 205, blocks: ['image-generation', 'sticker'] };
+    // 保留既有内部路由编号；这里只为未来能力留入口，不映射旧目的/时机等区块。
+    const SETTINGS_GROUP = { id: 'settings-tools', name: '内核能力清单', en: 'KERNEL ABILITIES',
+      note: '暂无更多能力。', hue: 205, blocks: [] };
+    const findGroup = (id) => GROUPS.find((g) => g.id === id) || [SETTINGS_GROUP, PICTURES_GROUP].find((g) => g.id === id) || null;
 
     const LANES = [
       { r: 150, periodSec: 190, dir: 1, cap: 20 },
@@ -70,23 +170,35 @@ window.__ModuleLoader__.load({
     const settingsOf = (blockId) => (KERNEL_DATA.settings || []).filter((s) => s.block === blockId);
 
     const CSS = `
-.sc-root{position:relative;height:100%;min-height:560px;display:flex;flex-direction:column;overflow:hidden;border-radius:16px;
+/* __BUTLER_STYLES__ */
+.sc-module-fold-label{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;padding:5px 10px;
+  border:1px solid var(--fold-edge);border-radius:6px;background:var(--fold-fill);color:var(--fold-ink);font-family:inherit;font-size:13px;font-weight:600;line-height:1.3;white-space:nowrap}
+.sc-module-fold-label::after{content:'';width:7px;height:7px;box-sizing:border-box;border:solid currentColor;border-width:0 2px 2px 0;
+  transform:rotate(-45deg);transition:transform .16s ease}
+[aria-expanded=true]>.sc-module-fold-label::after{transform:rotate(45deg)}
+button:active>.sc-module-fold-label{transform:translateY(1px)}
+@media(prefers-reduced-motion:reduce){.sc-module-fold-label::after{transition:none}}
+/* 主界面以 1120×840 排版。以 2080×1560 物理像素为上限，按宿主留给面板的宽、高等比居中。 */
+.sc-root{position:relative;display:flex;width:100%;height:100%;min-width:0;min-height:0;box-sizing:border-box;overflow:clip;border-radius:16px;background:#02050b;
+  color:#cfe6ff;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.sc-root:focus-visible{outline:2px solid #79c8ee;outline-offset:-2px}
+.sc-frame-slot{position:relative;flex:0 0 auto;margin:auto;overflow:hidden;border-radius:16px;width:calc(1120px * var(--sc-frame-scale,0));height:calc(840px * var(--sc-frame-scale,0))}
+.sc-frame{position:absolute;left:0;top:0;width:1120px;height:840px;
+  transform:scale(var(--sc-frame-scale,0));transform-origin:0 0;container-type:size;
+  display:flex;flex-direction:column;overflow:hidden;border-radius:16px;
   background:radial-gradient(120% 90% at 50% 8%, #0b1b33 0%, #060d1a 46%, #03060d 100%);
-  color:#cfe6ff;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
   box-shadow:inset 0 0 90px rgba(29,78,216,.20), inset 0 0 2px rgba(56,189,248,.5)}
 .sc-root *{box-sizing:border-box}
-/* 背景：原图完整显示（contain，不裁人），边缘径向淡出 */
-.sc-bg{position:absolute;inset:0;z-index:0;pointer-events:none;
-  background-image:var(--bg);
-  background-size:cover;
-  background-position:50% 50%;
-  transform:none;
-  background-repeat:no-repeat;
-  opacity:.72;
+/* 背景：三场景 cover 铺满，竖图上移取景，边缘径向淡出 */
+.sc-bg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;container-type:size;
   mask-image:radial-gradient(78% 86% at 50% 46%, #000 52%, rgba(0,0,0,.55) 78%, transparent 98%);
   -webkit-mask-image:radial-gradient(78% 86% at 50% 46%, #000 52%, rgba(0,0,0,.55) 78%, transparent 98%)}
 .sc-bg::after{content:'';position:absolute;inset:0;
   background:linear-gradient(180deg, rgba(4,10,20,.34) 0%, rgba(4,10,20,.06) 48%, rgba(3,8,16,.52) 100%)}
+.sc-video-scene{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;visibility:hidden;filter:saturate(.62)}
+.sc-video-scene.active{opacity:.72;visibility:visible}
+.sc-background-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
+.sc-background-video.ready{opacity:1}
 
 .sc-paths{position:absolute;inset:0;z-index:1;pointer-events:none}
 
@@ -110,6 +222,22 @@ window.__ModuleLoader__.load({
 .sc-build{font-size:9px;letter-spacing:.14em;color:#3f6b92}
 .sc-stage{position:relative;flex:1;min-height:0;overflow:hidden}
 
+/* 原速视频位于按钮下方；复用背景暗度与边缘渐隐，不逐帧复制到Canvas。 */
+.sc-shift-video{position:absolute;inset:0;z-index:0;pointer-events:none;opacity:0;will-change:opacity;
+  mask-image:radial-gradient(78% 86% at 50% 46%,#000 52%,rgba(0,0,0,.55) 78%,transparent 98%)}
+.sc-shift-video video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;visibility:hidden;opacity:.72;filter:saturate(.62)}
+.sc-shift-video video[data-active="true"]{visibility:visible}
+.sc-shift-video::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,10,20,.34) 0%,rgba(4,10,20,.06) 48%,rgba(3,8,16,.52) 100%)}
+.sc-frame.shift-playing .sc-shift-video{opacity:1}
+.sc-frame .sc-bg{will-change:opacity}
+.sc-frame.shift-playing .sc-bg{opacity:0}
+.sc-frame.shift-fading .sc-bg{opacity:1}
+.sc-frame.shift-fading .sc-shift-video{opacity:0}
+.sc-shift-error{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:20;max-width:80%;padding:8px 14px;background:#15263d;color:#e1ecfc;border:1px solid #537a9a;border-radius:8px;font-size:12px}
+.sc-frame:not(.shift-go) .sc-stage.shift-leave{opacity:0;transition:opacity .11s linear;pointer-events:none}
+/* 点击后1秒直接显示并启用普通控件；只禁止重入视频转场。 */
+.sc-frame.shifting .sc-stage :is(.sc-menu,.sc-enter,.sc-kernel-in,.sc-tilt,.sc-disc,.sc-holo-glow){animation-duration:1ms;animation-delay:0s}
+.sc-frame:not(.shift-go) .sc-stage.shift-leave *,.sc-frame:not(.shift-go) .sc-stage.shift-leave *::before,.sc-frame:not(.shift-go) .sc-stage.shift-leave *::after{animation-play-state:paused!important}
 /* 转场 */
 .sc-zoomwrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   transition:transform .58s cubic-bezier(.22,.9,.24,1), opacity .48s ease}
@@ -119,7 +247,8 @@ window.__ModuleLoader__.load({
 @keyframes sc-enter{from{transform:scale(.62);opacity:0}to{transform:scale(1);opacity:1}}
 
 /* ┢�┢� 外层：内核核 + 外环 ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢� */
-.sc-kernel{position:relative;width:min(62vh,470px);height:min(62vh,470px);min-width:320px;min-height:320px}
+.sc-kernel{position:relative;width:min(62cqh,470px);height:min(62cqh,470px);min-width:320px;min-height:320px;
+  --orb-hue-shift:12deg;filter:hue-rotate(var(--orb-hue-shift))}
 .sc-ksvg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .sc-arc-a{animation:sc-spin 16s linear infinite;transform-origin:180px 180px}
 .sc-arc-b{animation:sc-spin 10s linear infinite reverse;transform-origin:180px 180px}
@@ -164,16 +293,16 @@ window.__ModuleLoader__.load({
 /* 三栏：左�?/ 中央圆盘 / 右列；列宽固定，永不越界 */
 .sc-layout{position:absolute;inset:0;display:grid;
   grid-template-columns: var(--colw) minmax(0,1fr) var(--colw);
-  --colw: clamp(196px, 17.5vw, 268px);
-  gap: clamp(14px, 2vw, 34px);
-  padding: clamp(12px, 2vh, 26px) clamp(14px, 2vw, 32px);
+  --colw: clamp(132px, 17.5cqw, 268px);
+  gap: clamp(14px, 2cqw, 34px);
+  padding: clamp(12px, 2cqh, 26px) clamp(14px, 2cqw, 32px);
   align-items: center}
 .sc-col{display:flex;flex-direction:column;justify-content:center;
-  gap: clamp(8px, 1.15vh, 14px); min-height:0; height:100%}
+  gap: clamp(8px, 1.15cqh, 14px); min-height:0; height:100%}
 .sc-center{position:relative;display:flex;align-items:center;justify-content:center;min-height:0;min-width:0;height:100%}
 
 /* 中央圆盘：轻微后仰，整个塞在中间栏里 */
-.sc-disc{position:relative;aspect-ratio:1;width:min(58vh, 100%);height:auto;max-height:100%;flex:0 0 auto;
+.sc-disc{position:relative;aspect-ratio:1;width:min(58cqh, 100%);height:auto;max-height:100%;flex:0 0 auto;
   border-radius:50%;transform:rotateX(34deg);transform-origin:50% 50%;
   background:radial-gradient(circle at 50% 44%, rgba(20,52,92,.38), rgba(6,17,32,.30) 62%, rgba(3,8,16,.44));
   border:1px solid rgba(147,225,255,.42);
@@ -213,7 +342,7 @@ window.__ModuleLoader__.load({
   100%{opacity:0;transform:scale(1.3)}}
 
 .sc-disc-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none}
-.sc-disc-core .a{font-size:clamp(16px,2vh,22px);font-weight:900;letter-spacing:.4em;color:#eaf9ff;
+.sc-disc-core .a{font-size:clamp(16px,2cqh,22px);font-weight:900;letter-spacing:.4em;color:#eaf9ff;
   text-shadow:0 0 18px rgba(125,211,252,1)}
 .sc-disc-core .b2{margin-top:6px;font-size:9px;letter-spacing:.34em;color:#7dd3fc;opacity:.85}
 .sc-sweep{position:absolute;left:50%;top:50%;width:100%;height:100%;transform:translate(-50%,-50%);
@@ -224,7 +353,7 @@ window.__ModuleLoader__.load({
 
 /* 菜单按钮：统丢�高度、统丢�字号，flex 排布 �?不会重合、不会出�?*/
 .sc-menu{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;
-  width:100%;height:clamp(50px, 6.4vh, 72px);padding:0 clamp(10px,1vw,16px);
+  width:100%;height:clamp(50px, 6.4cqh, 72px);padding:0 clamp(10px,1cqw,16px);
   cursor:pointer;text-align:left;border:0;color:#eaf9ff;
   background:linear-gradient(180deg, rgba(28,66,110,.34), rgba(7,20,38,.40));
   clip-path:polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
@@ -238,9 +367,9 @@ window.__ModuleLoader__.load({
   box-shadow:inset 0 0 0 1px rgba(226,248,255,.95), inset 0 0 32px rgba(147,225,255,.34),
     0 0 26px rgba(56,189,248,.65)}
 .sc-col.right .sc-menu:hover{--hx: -6px}
-.sc-menu .nm{font-size:clamp(16px, 1.9vh, 22px);font-weight:900;letter-spacing:.1em;
+.sc-menu .nm{font-size:clamp(16px, 1.9cqh, 22px);font-weight:900;letter-spacing:.1em;
   text-shadow:0 0 12px rgba(190,240,255,.9)}
-.sc-menu .ct{font-size:clamp(9px,.95vh,11px);font-weight:700;color:#a9e2ff;opacity:.9;white-space:nowrap}
+.sc-menu .ct{font-size:clamp(9px,.95cqh,11px);font-weight:700;color:#a9e2ff;opacity:.9;white-space:nowrap}
 .sc-menu .bar{position:absolute;left:0;bottom:0;height:2px;width:38%;
   background:linear-gradient(90deg, rgba(226,248,255,.95), rgba(125,211,252,0))}
 .sc-menu .tick{position:absolute;right:8px;top:50%;width:6px;height:6px;transform:translateY(-50%) rotate(45deg);
@@ -251,31 +380,59 @@ window.__ModuleLoader__.load({
 .sc-col.left .sc-menu::after{right:-14px;transform:scaleX(-1)}
 .sc-col.right .sc-menu::after{left:-14px}
 
-/* 四个大入口：同一张卡片、同一套边框/切角，只是更大、竖排文字 */
-.sc-group{height:clamp(84px, 12vh, 132px);flex-direction:column;align-items:flex-start;justify-content:center;
-  gap:3px;padding:0 clamp(14px,1.3vw,20px)}
-.sc-group .nm{font-size:clamp(22px, 2.9vh, 34px);letter-spacing:.16em}
-.sc-group .g-sub{font-size:clamp(9px,1.05vh,12px);font-weight:600;color:#9fd8f8;opacity:.9;
+/* 五个系统入口：上方自主意识，左右各两张卡。 */
+.sc-group{height:clamp(84px, 12cqh, 132px);flex-direction:column;align-items:flex-start;justify-content:center;
+  gap:3px;padding:0 clamp(14px,1.3cqw,20px)}
+.sc-group .nm{font-size:clamp(22px, 2.9cqh, 34px);letter-spacing:.16em}
+.sc-group .g-sub{font-size:clamp(9px,1.05cqh,12px);font-weight:600;color:#9fd8f8;opacity:.9;
   letter-spacing:.04em;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.sc-group .ct{position:absolute;right:clamp(12px,1.1vw,18px);top:12px}
+.sc-group .ct{position:absolute;right:clamp(12px,1.1cqw,18px);top:12px}
 .sc-group .tick{top:auto;bottom:12px}
+.sc-group:disabled{cursor:default;color:#c8ddec;opacity:.8}
+.sc-group:disabled:hover{transform:none;background:linear-gradient(180deg,rgba(28,66,110,.34),rgba(7,20,38,.40));box-shadow:inset 0 0 0 1px rgba(147,225,255,.38)}
+.sc-group:focus-visible,.sc-kernel-settings:focus-visible{outline:2px solid #a9e2ff;outline-offset:4px}
+.sc-autonomy{position:absolute;left:50%;top:clamp(14px,3cqh,36px);transform:translateX(-50%);width:clamp(176px,24cqw,280px);z-index:6}
+.sc-autonomy .sc-group{height:clamp(70px,10cqh,108px);align-items:center;text-align:center}
+.sc-autonomy .sc-group .nm{font-size:clamp(20px,2.5cqh,30px)}
+.sc-autonomy .sc-group::after{display:none}
+.sc-reflex-card{perspective:800px;padding:0!important}
+.sc-root .sc-reflex-card:not(.is-reflex):not(:disabled){background:linear-gradient(120deg,rgba(7,23,48,.72),rgba(13,64,88,.42));border-color:rgba(94,218,251,.6);cursor:pointer}
+.sc-reflex-front .nm{color:#e1f7ff}.sc-reflex-front .g-sub{color:#a9d7eb}
+.sc-nexus-frame{position:absolute;inset:0;border:0;width:100%;height:100%;background:transparent;color-scheme:dark}
+.sc-reflex-inner{position:relative;display:block;width:100%;height:100%;transform-style:preserve-3d;transition:transform .5s ease}
+.sc-reflex-card.is-reflex .sc-reflex-inner{transform:rotateY(180deg)}
+.sc-reflex-face{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;backface-visibility:hidden;padding:8px}
+.sc-reflex-back{transform:rotateY(180deg)}
+.sc-reflex-switch{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:7px;min-height:30px}
+.sc-reflex-switch-btn{display:flex;align-items:center;justify-content:center;width:44px;height:36px;padding:6px;border:0;border-radius:6px;background:transparent;color:#7dd3fc;cursor:pointer}
+.sc-reflex-switch-btn:hover{color:#ecfeff;filter:drop-shadow(0 0 5px rgba(103,232,249,.5))}
+.sc-reflex-switch-btn:focus-visible{outline:2px solid #a9e2ff;outline-offset:3px}
+.sc-reflex-switch-icon{width:30px;height:23px;color:currentColor;flex:none}
+@media(prefers-reduced-motion:reduce){.sc-reflex-inner{transition:none}}
+.sc-kernel-settings{position:absolute;right:clamp(14px,2cqw,32px);top:clamp(14px,3cqh,36px);z-index:6}
+@container (max-width:700px){.sc-group .nm{font-size:22px;letter-spacing:.08em}.sc-group .g-sub{font-size:10px}.sc-layout{gap:8px;padding:12px}.sc-kernel-settings{font-size:10px;padding:7px}.sc-holo-tip{letter-spacing:0;white-space:nowrap;font-size:9px}}
 .sc-group.solo{justify-content:center}
-.sc-group.solo .nm{font-size:clamp(24px,3.2vh,38px)}
+.sc-group.solo .nm{font-size:clamp(24px,3.2cqh,38px)}
 
 /* 组页：把这一组的区块再列成卡片；不是第五层，只是同一页的分组 */
 .sc-group-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-top:14px}
 .sc-subblock{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;
-  min-height:clamp(64px,8vh,92px);padding:10px clamp(12px,1.2vw,18px);cursor:pointer;text-align:left;border:0;color:#eaf9ff;
+  min-height:clamp(64px,8cqh,92px);padding:10px clamp(12px,1.2cqw,18px);cursor:pointer;text-align:left;border:0;color:#eaf9ff;
   background:linear-gradient(180deg, rgba(28,66,110,.34), rgba(7,20,38,.40));
   clip-path:polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
   box-shadow:inset 0 0 0 1px rgba(147,225,255,.38), inset 0 0 18px rgba(125,211,252,.12);
   transition:background .16s ease, box-shadow .18s ease, transform .16s ease}
 .sc-subblock:hover{background:linear-gradient(180deg, rgba(58,120,178,.5), rgba(9,26,48,.56));
   box-shadow:inset 0 0 0 1px rgba(226,248,255,.9), inset 0 0 26px rgba(147,225,255,.3), 0 0 20px rgba(56,189,248,.45)}
-.sc-subblock .nm{font-size:clamp(16px,2vh,22px);font-weight:900;letter-spacing:.1em}
+.sc-subblock .nm{font-size:clamp(16px,2cqh,22px);font-weight:900;letter-spacing:.1em}
 .sc-subblock .en{font-size:9px;letter-spacing:.28em;color:#5f8fbb}
 .sc-subblock .ct{position:absolute;right:10px;bottom:8px;font-size:10px;color:#a9e2ff}
 .sc-group-note{margin-top:8px;font-size:11px;color:#8fb6da;letter-spacing:.06em}
+.sc-picture-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:12px}
+.sc-picture-preview{display:block;width:100%;height:180px;object-fit:contain;background:rgba(3,10,22,.4);border-radius:8px}
+.sc-picture-grid>.sc-sect{min-width:0;overflow-wrap:anywhere}
+.sc-picture-page input[type=file]{max-width:100%;color:#cfe6ff}
+.sc-picture-page input[type=file]::file-selector-button{border:1px solid rgba(125,211,252,.45);border-radius:6px;padding:6px 10px;background:#10253d;color:#bfe9ff;cursor:pointer}
 
 /* 内层整体：进入后�?/ 逢�出前�?*/
 .sc-tiltwrap{position:absolute;inset:0;perspective:1600px;perspective-origin:50% 45%}
@@ -301,8 +458,8 @@ window.__ModuleLoader__.load({
   transition:width .26s cubic-bezier(.2,.9,.2,1);
   background:linear-gradient(180deg, rgba(10,26,46,.94), rgba(4,10,20,.92));
   border-right:1px solid rgba(56,189,248,.18)}
-.sc-rail.open{width:302px}
-.sc-rail-tab{position:absolute;left:0;top:0;bottom:0;width:46px;display:flex;flex-direction:column;
+.sc-rail.open{width:302px}.sc-rail.open .sc-rail-tab{display:none}
+.sc-rail-tab{border:0;background:transparent;position:absolute;left:0;top:0;bottom:0;width:46px;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:10px;cursor:pointer;color:#8fd7ff;
   font-size:11px;letter-spacing:.34em;writing-mode:vertical-rl;text-orientation:mixed;
   border-right:1px solid rgba(56,189,248,.12)}
@@ -312,7 +469,24 @@ window.__ModuleLoader__.load({
 .sc-rail-body{width:302px;height:100%;display:flex;flex-direction:column;padding:12px 12px 10px;gap:8px}
 .sc-rail-hd{display:flex;align-items:center;gap:8px;padding-bottom:8px;border-bottom:1px solid rgba(56,189,248,.16)}
 .sc-rail-hd .t{font-size:12px;font-weight:800;letter-spacing:.22em;color:#eaf9ff}
-.sc-rail-hd .x{margin-left:auto;cursor:pointer;color:#7dd3fc;font-size:12px;padding:2px 6px;border-radius:6px}
+.sc-zip-trigger{margin-left:auto}
+.sc-zip-dialog{box-sizing:border-box;width:min(390px,92vw);max-height:85vh;overflow:auto;overflow-wrap:anywhere;padding:20px;color:#d5ecff;background:#0c1a2c;border:1px solid #365978;border-radius:12px;font:inherit}
+.sc-zip-dialog::backdrop{background:rgba(2,8,18,.68)}
+.sc-zip-dialog h2{font-size:18px;margin:0}.sc-zip-name{color:#91c9ee}.sc-zip-dialog p:empty{display:none}
+.sc-paper-anchor .sc-version-trigger{position:absolute;left:calc(var(--sc-launch-left) + var(--sc-launch-width) + 12px);bottom:var(--sc-launch-bottom);pointer-events:auto;color:#d5ecff;background:#102037;border:1px solid #5889aa;white-space:nowrap}
+.sc-paper-anchor:has(.sc-paper-host) .sc-version-trigger{display:none}
+.sc-version-trigger:focus-visible{outline:2px solid #7dd3fc;outline-offset:2px}
+.sc-version-notice{pointer-events:auto;width:min(560px,92vw);padding:clamp(18px,3vw,28px)}
+.sc-version-notice h2{line-height:1.55;text-wrap:balance;color:#eaf7ff;padding-bottom:14px;border-bottom:1px solid #365978}
+.sc-version-notice p{margin:14px 0;line-height:1.8;font-size:15px}.sc-version-notice footer{display:flex;justify-content:flex-end}
+.sc-resource-entry{margin:10px 0 14px}.sc-resource-dialog{width:min(680px,92vw)}
+.sc-resource-header,.sc-resource-actions{display:flex;align-items:center;gap:8px}.sc-resource-header{justify-content:space-between}
+.sc-model-resources{min-width:0}.sc-model-resources .sc-resource-note{margin:12px 0 16px;line-height:1.65}
+.sc-model-resources .sc-resource-links{padding:0;margin:0;list-style:none}.sc-resource-links li{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;padding:12px 0;border-top:1px solid rgba(125,170,200,.3)}
+.sc-resource-info{flex:1 1 13rem;min-width:0}.sc-resource-address{display:block;user-select:text;overflow-wrap:anywhere;font-size:.86em;line-height:1.5;opacity:.85}
+.sc-resource-actions{flex-wrap:wrap;margin-inline-start:auto}.sc-resource-actions .sc-btn{display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}.sc-resource-status{min-height:1.5em;font-size:.9em}
+.sc-zip-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.sc-rail-hd .x{border:0;background:transparent;cursor:pointer;color:#7dd3fc;font-size:12px;padding:2px 6px;border-radius:6px}
 .sc-rail-hd .x:hover{background:rgba(56,189,248,.16)}
 .sc-import{display:flex;align-items:center;justify-content:center;gap:8px;height:34px;border-radius:8px;
   cursor:pointer;font-size:12px;font-weight:700;letter-spacing:.1em;color:#04202c;
@@ -333,8 +507,71 @@ window.__ModuleLoader__.load({
 .sc-rail-tip{font-size:9.5px;line-height:1.6;color:#4f7ea8;letter-spacing:.04em}
 .sc-toast{font-size:10px;color:#7dd3fc;min-height:14px}
 
-.sc-holo-tip{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-size:10px;
+/* 全息面向前倾，面的最下面约 15px 落在舞台外被裁掉：这一行要留在裁切线以上（配合 .sc-power 46px、.sc-power-hint 30px，三样互不相压） */
+.sc-holo-tip{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);font-size:10px;
   letter-spacing:.26em;color:#5a86ad;z-index:5}
+.sc-power{position:absolute;left:50%;bottom:46px;transform:translateX(-50%);width:236px;z-index:7}
+.sc-power-btn{position:relative;width:236px;height:56px;padding:0 28px;border:0;cursor:pointer;
+  color:#e8fbff;background:linear-gradient(110deg,rgba(8,47,73,.82),rgba(14,116,144,.58) 48%,rgba(8,47,73,.86));
+  clip-path:polygon(13% 0,87% 0,100% 50%,87% 100%,13% 100%,0 50%);
+  box-shadow:0 0 0 1px rgba(125,211,252,.55) inset,0 0 24px rgba(34,211,238,.28);
+  transition:filter .18s ease,transform .18s ease,box-shadow .18s ease;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.sc-power-btn::after{content:'';position:absolute;inset:5px 8px;border:1px solid rgba(125,211,252,.28);
+  clip-path:polygon(12% 0,88% 0,100% 50%,88% 100%,12% 100%,0 50%);pointer-events:none}
+.sc-power-btn:hover:not(:disabled){filter:brightness(1.18);transform:translateY(-2px);
+  box-shadow:0 0 0 1px rgba(165,243,252,.8) inset,0 0 34px rgba(34,211,238,.5)}
+.sc-power-btn:active:not(:disabled){transform:translateY(0) scale(.985)}
+.sc-power-btn:disabled{opacity:.55;cursor:wait;filter:saturate(.5)}
+.sc-power-btn .k{font-size:8.5px;letter-spacing:.34em;color:#7dd3fc;opacity:.9}
+.sc-power-btn .v{font-size:14px;font-weight:800;letter-spacing:.18em;color:#f2fdff;
+  text-shadow:0 0 14px rgba(34,211,238,.8)}
+.sc-power-btn .s{font-size:9px;letter-spacing:.1em;color:#9bd8f2;opacity:.9}
+.sc-power-gear{position:absolute;left:calc(100% + 10px);bottom:11px;width:32px;height:32px;border:1px solid rgba(125,211,252,.5);background:rgba(4,20,34,.72);
+  color:#9de7ff;cursor:pointer;font-size:15px;line-height:1;
+  clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%);
+  transition:transform .2s ease,background .2s ease,box-shadow .2s ease}
+.sc-power-gear:hover{transform:rotate(28deg);background:rgba(14,116,144,.5);box-shadow:0 0 18px rgba(34,211,238,.5)}
+.sc-power-hint{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);font-size:9.5px;color:#5f8fbb;letter-spacing:.08em;white-space:nowrap}
+.sc-power-refresh{position:absolute;left:clamp(14px,2cqw,32px);top:clamp(14px,3cqh,36px);z-index:9;background:none;border:1px solid rgba(56,189,248,.3);
+  border-radius:6px;color:#7dd3fc;font-size:9.5px;padding:3px 7px;cursor:pointer}
+.sc-power-refresh:hover{background:rgba(56,189,248,.12)}
+.sc-power-refresh:disabled{opacity:.4;cursor:not-allowed}
+.sc-power-toast{position:absolute;left:50%;bottom:116px;transform:translateX(-50%);z-index:10;max-width:min(620px,82cqw);pointer-events:none;
+  display:flex;align-items:center;gap:10px;padding:7px 11px;border-radius:8px;border:1px solid rgba(248,113,113,.42);
+  background:rgba(48,12,18,.92);color:#fecaca;font-size:10px;line-height:1.5;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.sc-power-toast.ok{border-color:rgba(34,211,238,.4);background:rgba(8,40,58,.92);color:#cffafe}
+.sc-power-error{position:absolute;left:50%;bottom:76px;transform:translateX(-50%);z-index:9;max-width:min(620px,82cqw);pointer-events:none;
+  color:#fca5a5;font-size:9.5px;line-height:1.5;text-align:center;text-shadow:0 1px 5px #000}
+.sc-power-toast .sc-btn{height:24px;padding:0 8px;font-size:9px;white-space:nowrap;pointer-events:auto}
+.sc-power-dialog{width:min(600px,92cqw);min-width:0;box-sizing:border-box;max-height:86cqh;overflow:hidden;padding:18px 20px;border:1px solid rgba(125,211,252,.5);
+  border-radius:2px 18px 2px 18px;background:linear-gradient(160deg,rgba(5,18,32,.97),rgba(2,9,18,.98));
+  box-shadow:0 0 44px rgba(34,211,238,.18),0 0 0 1px rgba(125,211,252,.12) inset;display:flex;flex-direction:column;align-items:stretch}
+.sc-power-scroll{min-height:0;overflow:auto;padding-right:4px;scrollbar-color:#527690 transparent}.sc-power-dialog>p{margin:5px 0 12px}.sc-power-scroll h4{margin:12px 0 6px}.sc-power-scroll>p{margin:4px 0 8px}.sc-power-dialog .sc-power-actions{flex:none}
+.sc-power-parts,.sc-power-part ul{list-style:none;padding:0;margin:6px 0 14px;display:grid;gap:6px}
+.sc-power-part{padding:8px 10px;background:rgba(14,36,56,.72);border-left:2px solid #638099;overflow-wrap:anywhere}
+.sc-power-part>div{display:flex;justify-content:space-between;gap:12px;color:#cde6f6}.sc-power-part small{display:block;color:#a5bfd4;margin-top:3px}
+.sc-power-spinner{display:inline-block;box-sizing:border-box;width:.85em;height:.85em;margin-inline-end:.45em;border:2px solid #416077;border-top-color:#87ddff;border-radius:50%;vertical-align:-.04em;animation:sc-spin .85s linear infinite}
+@media(prefers-reduced-motion:reduce){.sc-power-spinner{animation:none}}
+.sc-power-part details{margin-top:4px;color:#a5bfd4;font-size:.85em}.sc-power-part summary{cursor:pointer}
+.sc-power-part[data-state=running],.sc-power-part[data-state=ready],.sc-power-part[data-state=loaded]{border-color:#6ee7ce}
+.sc-power-part[data-state=blocked],.sc-power-part[data-state=unavailable],.sc-power-part[data-state=failed]{border-color:#f6ba70}
+.sc-power-part ul{margin:6px 0 0}.sc-power-dialog h3{margin:0 0 4px;font-size:15px;letter-spacing:.16em;color:#eaf9ff}
+.sc-power-dialog .sub{font-size:10.5px;line-height:1.7;color:#6f98b8;margin-bottom:12px}
+.sc-power-card{margin-top:2px;padding:14px 16px 12px;border:1px solid rgba(56,189,248,.2);background:rgba(6,18,34,.55)}
+.sc-power-sec{padding:0 0 12px;margin:0;border:0;border-bottom:1px solid rgba(56,189,248,.16);background:transparent}
+.sc-power-sec + .sc-power-sec{padding-top:12px}
+.sc-power-sec .hd{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.sc-power-sec .hd b{font-size:12px;color:#d6efff;letter-spacing:.08em}
+.sc-power-sec label{display:flex;align-items:center;gap:8px;font-size:11px;color:#9bc6e4;cursor:pointer}
+.sc-power-sec input[type=checkbox],.sc-power-sec input[type=radio]{accent-color:#22d3ee;cursor:pointer}
+.sc-power-sec .opts{display:flex;gap:16px;flex-wrap:wrap;margin-top:9px}
+.sc-power-sec .opts label{font-size:10.5px;color:#7fa9c9}
+.sc-power-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:4px;padding-top:12px;border-top:1px solid rgba(56,189,248,.16)}
+.sc-power-actions .sc-btn{white-space:nowrap}
+.sc-power-msg{margin-top:10px;padding:8px 10px;border:1px solid rgba(248,113,113,.45);color:#fecaca;
+  background:rgba(60,8,16,.45);font-size:10.5px;line-height:1.6}
+.sc-power-msg.ok{border-color:rgba(34,211,238,.45);color:#a5f3fc;background:rgba(8,47,73,.45)}
 
 /* 区块�?*/
 .sc-page{position:absolute;inset:0;overflow:auto;padding:22px 28px 28px;z-index:4}
@@ -366,6 +603,10 @@ window.__ModuleLoader__.load({
   background:transparent;color:#9fd8ff;font-size:11.5px;cursor:pointer;letter-spacing:.1em}
 .sc-backlink:hover{background:rgba(56,189,248,.12)}
 
+.sc-brain-session{margin:8px 0;padding:10px 14px;border:1px solid rgba(94,178,225,.3);border-radius:9px;background:rgba(12,31,52,.54);color:#c3def0;overflow-wrap:anywhere}
+.sc-brain-session[open],.sc-brain-session:focus-within{border-color:rgba(103,232,249,.68)}
+.sc-brain-session summary{cursor:pointer;line-height:1.6}.sc-brain-session summary strong{color:#e5f6ff}.sc-brain-session summary span{margin-inline-start:12px;color:#83dafa;font-size:.86em}.sc-brain-session summary small{display:block;margin-inline-start:1.3em;color:#adc9da}
+.sc-brain-session h4{margin:12px 0 4px;color:#b9eafe}.sc-brain-session ul{margin:4px 0 8px;padding-inline-start:1.5em}
 /* 记忆页：使用说明 / 读取方式 / 双 tab */
 .sc-mem-actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 4px}
 .sc-btn{height:34px;padding:0 14px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:700;letter-spacing:.08em;
@@ -403,6 +644,8 @@ window.__ModuleLoader__.load({
   color:#6f98b8;font-size:11.5px;text-align:center;margin-top:8px}
 .sc-mem-warn{padding:9px 11px;border-radius:9px;border:1px solid rgba(234,179,8,.35);
   background:rgba(66,44,8,.35);color:#fde68a;font-size:10.5px;line-height:1.6;margin-top:8px}
+.sc-node-lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.sc-node-lane{min-width:0}.sc-node-row{padding:12px 0;border-top:1px solid rgba(90,169,207,.25);overflow-wrap:anywhere}.sc-node-row p{white-space:pre-wrap}.sc-node-tag{color:#a7d5ea}.sc-node-row button{margin-top:8px}@media(max-width:620px){.sc-node-lanes{grid-template-columns:1fr}}
+.sc-state-periods{grid-template-columns:repeat(2,minmax(0,1fr))}.sc-state-periods>section{min-width:0}.sc-state-categories{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:8px}
 .sc-mem-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:8px}
 .sc-mem-slot{padding:10px;border-radius:9px;border:1px solid rgba(56,189,248,.18);background:rgba(6,18,34,.62)}
 .sc-mem-slot .t{font-size:11.5px;font-weight:700;color:#d6efff}
@@ -414,7 +657,7 @@ window.__ModuleLoader__.load({
   background:rgba(3,12,24,.72);color:#cfe6ff;font-size:11.5px;padding:0 9px;outline:none}
 .sc-mem-field input:disabled{opacity:.45}
 .sc-modal-mask{position:fixed;inset:0;z-index:50;background:rgba(2,7,14,.72);display:flex;align-items:center;justify-content:center}
-.sc-modal{width:min(460px,90vw);border-radius:16px;border:1px solid rgba(125,211,252,.45);
+.sc-modal{width:min(460px,90cqw);border-radius:16px;border:1px solid rgba(125,211,252,.45);
   background:linear-gradient(180deg,rgba(14,34,60,.98),rgba(5,14,28,.98));
   box-shadow:0 20px 60px rgba(0,0,0,.55),inset 0 0 0 1px rgba(210,246,255,.08);padding:18px 20px}
 .sc-modal h3{margin:0 0 6px;font-size:15px;letter-spacing:.14em;color:#eaf9ff}
@@ -461,6 +704,20 @@ window.__ModuleLoader__.load({
 .sc-mem-state code{font-family:ui-monospace,"Cascadia Code",monospace;font-size:9.5px;color:#7dd3fc;
   background:rgba(2,10,20,.6);border-radius:4px;padding:1px 5px}
 .sc-mem-state .sc-btn{margin-top:8px}
+.sc-reflex-mods{margin-top:14px}
+.sc-reflex-mod-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sc-reflex-mod-head select,.sc-reflex-mod-file{max-width:100%;padding:7px 9px;border:1px solid rgba(56,189,248,.3);border-radius:8px;background:#071426;color:#cfe6ff}
+.sc-reflex-mod-columns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.sc-reflex-mod-column{min-width:0;border:1px solid rgba(56,189,248,.2);border-radius:10px;padding:10px;background:rgba(5,14,27,.72)}
+.sc-reflex-mod-column h4{margin:0 0 8px;color:#cfe6ff}
+.sc-reflex-mod-row{padding:9px;border:1px solid rgba(56,189,248,.22);border-radius:8px;margin:6px 0;background:rgba(10,25,45,.72);overflow-wrap:anywhere}
+.sc-reflex-mod-row.green{border-color:rgba(74,222,128,.45)}.sc-reflex-mod-row.yellow{border-color:rgba(250,204,21,.5)}.sc-reflex-mod-row.red{border-color:rgba(248,113,113,.55)}
+.sc-reflex-mod-row button{margin:4px 4px 0 0}
+.sc-reflex-mod-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sc-reflex-mod-note{color:#8fb6da;font-size:10px;line-height:1.6;overflow-wrap:anywhere}
+.sc-reflex-mod-issue{padding:8px 10px;margin-top:6px;border-radius:8px;border:1px solid rgba(250,204,21,.35);background:rgba(54,39,7,.27)}
+.sc-reflex-mod-issue.red{border-color:rgba(248,113,113,.5);background:rgba(48,10,16,.34)}
+.sc-reflex-mod-confirm{padding:10px;border:1px solid rgba(125,211,252,.42);border-radius:9px;margin-top:8px;background:rgba(5,16,31,.9)}
 .sc-spin{width:12px;height:12px;border-radius:50%;border:2px solid rgba(125,211,252,.25);border-top-color:#22d3ee;
   display:inline-block;flex:none;animation:sc-spin .8s linear infinite}
 .sc-mem-job{margin-top:10px;padding:9px 11px;border-radius:9px;border:1px solid rgba(56,189,248,.3);
@@ -477,19 +734,25 @@ window.__ModuleLoader__.load({
   padding:9px 0;border-top:1px solid rgba(56,189,248,.1)}
 .sc-mem-row .k{font-size:11.5px;font-weight:700;color:#d6efff;letter-spacing:.06em}
 .sc-mem-row .hint{margin-top:2px}
+.sc-mem-card .sc-current-model{font-size:16px;letter-spacing:.02em;color:#d6efff;line-height:1.5}
 .sc-mem-row .sc-mem-actions{margin:0}
 .sc-mem-inline{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .sc-mem-input{height:30px;min-width:180px;border-radius:7px;border:1px solid rgba(56,189,248,.22);
   background:rgba(3,12,24,.72);color:#cfe6ff;font-size:11.5px;padding:0 9px;outline:none}
 .sc-mem-input:focus{border-color:rgba(103,232,249,.75)}
 .sc-mem-input:disabled{opacity:.45}
+.sc-lexicon-card{overflow-wrap:anywhere}
+.sc-lexicon-card .sc-mem-input{width:100%;min-width:0;box-sizing:border-box}
 .sc-mem-index{margin-top:8px;border:1px solid rgba(56,189,248,.16);border-radius:9px;overflow:hidden}
 .sc-mem-index .tr,.sc-mem-index .hd{display:grid;grid-template-columns:minmax(150px,1fr) 70px 70px 58px 78px;
   gap:8px;align-items:center;padding:7px 10px;font-size:10.5px}
 .sc-mem-index .hd{color:#5f8fbb;font-size:9px;letter-spacing:.12em;background:rgba(4,14,26,.7)}
 .sc-mem-index .tr{border-top:1px solid rgba(56,189,248,.1);color:#a9c8e6}
-.sc-mem-index .tr .nm{color:#d6efff;font-family:ui-monospace,"Cascadia Code",monospace;font-size:10px;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-mem-index .tr .nm{color:#d6efff;font-size:11px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.sc-mem-index .tr .nm .sc-model-primary{display:block;font-family:inherit;font-size:10.5px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-mem-index .tr .nm .sc-model-kind{display:block;font-family:inherit;font-size:9px;line-height:1.35;color:#8fb8d8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-mem-index .tr .nm .sc-model-raw{display:block;font-family:inherit;font-size:8.5px;line-height:1.3;color:#5f8fbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sc-mem-index .tr .nm i{font-style:normal;margin-left:6px;font-size:8.5px;color:#67e8f9;
   border:1px solid rgba(103,232,249,.5);border-radius:999px;padding:0 5px}
 .sc-mem-index .tr .sc-btn{height:24px;padding:0 9px;font-size:9.5px;justify-self:end}
@@ -504,6 +767,19 @@ window.__ModuleLoader__.load({
 .sc-mem-pill.warn{border-color:rgba(234,179,8,.5);color:#fde68a}
 .sc-mem-pill.off{border-color:rgba(148,163,184,.4);color:#9aa9bb}
 .sc-mem-inline-ok{margin-top:7px;font-size:10px;color:#86efac}
+.sc-memory-task-dock{position:absolute;right:18px;bottom:38px;width:340px;max-width:calc(100% - 36px);z-index:70;padding:12px;border:1px solid rgba(103,232,249,.5);border-radius:12px;background:rgba(5,17,34,.97);box-shadow:0 8px 28px rgba(0,0,0,.5);color:#cfe6ff;font-size:11px;max-height:50%;overflow:auto}
+.sc-memory-task-dock .sc-mem-card-hd{gap:6px}.sc-memory-task-dock .sc-mem-card-hd>b{flex:1}.sc-memory-task-dock .sc-btn{height:26px;font-size:10px;padding:0 8px}.sc-memory-task-dock .sc-mem-job{margin-top:0}.sc-memory-task-dock .hint{color:#8fb8d8}
+/* 画框固定后右下角只有这一块空地：面板最高到内核页“表达”卡片下沿以下，任务多了在面板里滚动，不盖住卡片 */
+.sc-background-docks{position:absolute;right:18px;bottom:38px;width:340px;max-width:calc(100% - 36px);max-height:262px;overflow:auto;z-index:70;display:flex;flex-direction:column;gap:8px}.sc-background-docks>.sc-memory-task-dock{position:relative;right:auto;bottom:auto;width:100%;max-width:none;max-height:none;box-sizing:border-box;flex-shrink:0}
+.sc-background-docks>div>.sc-memory-task-dock{position:relative;right:auto;bottom:auto;width:100%;max-width:none;max-height:none;box-sizing:border-box;flex-shrink:0}
+.sc-background-toggle{position:sticky;top:0;z-index:1;flex-shrink:0;background:#0a1c33!important;height:30px!important;font-size:11px!important}
+.sc-image-page{overflow-wrap:anywhere}.sc-image-page textarea.sc-mem-input{height:auto;min-height:70px;resize:vertical;padding:8px}
+.sc-image-page .sc-mem-input{min-width:0;width:100%;box-sizing:border-box}.sc-image-page .sc-voicec-field{min-width:0}
+.sc-image-page .sc-current-model{font-size:17px;color:#d6efff}.sc-image-page summary{cursor:pointer;color:#bfe9ff;font-weight:700}
+.sc-image-page .sc-image-advanced{margin:12px 0}.sc-image-page .sc-image-settings>summary{margin-bottom:12px}
+.sc-image-jobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px}.sc-image-job{min-width:0;overflow-wrap:anywhere}
+.sc-image-job .sc-mem-card-hd{flex-wrap:wrap}.sc-image-job .sc-picture-preview{height:220px}.sc-image-job .sc-mem-toolbar{flex-wrap:wrap}
+.sc-image-page .sc-mem-confirm .sc-btn{margin-top:8px}.sc-image-page .sc-mem-confirm label{display:block}
 .sc-mem-inline-err{margin-top:7px;font-size:10px;color:#fca5a5}
 .sc-mem-provider .sc-mem-sub{position:relative}
 .sc-mem-provider .sc-mem-sub .dot{display:inline-block;width:5px;height:5px;border-radius:50%;margin-left:5px;
@@ -552,7 +828,7 @@ window.__ModuleLoader__.load({
   border:1px solid rgba(56,189,248,.22);
   background:radial-gradient(70% 70% at 50% 45%, rgba(14,42,74,.55), rgba(4,12,24,.85));
   box-shadow:inset 0 0 40px rgba(56,189,248,.08)}
-.sc-space-canvas{display:block;width:100%;height:clamp(320px,46vh,520px);cursor:grab;touch-action:none}
+.sc-space-canvas{display:block;width:100%;height:clamp(320px,46cqh,520px);cursor:grab;touch-action:none}
 .sc-space-canvas:active{cursor:grabbing}
 .sc-space-tip{position:absolute;transform:translate(-50%,-100%);pointer-events:none;max-width:300px;
   padding:6px 8px;border-radius:8px;border:1px solid rgba(103,232,249,.45);
@@ -643,7 +919,7 @@ window.__ModuleLoader__.load({
 .sc-voice-maint summary{cursor:pointer;font-size:10.5px;color:#fca5a5;letter-spacing:.06em}
 .sc-voice-maint-row{margin-top:9px;padding-top:8px;border-top:1px solid rgba(248,113,113,.12);font-size:10.5px;color:#e5e7eb}
 .sc-voice-maint-row .meta{margin-top:4px;font-size:9px;color:#8b6b72;word-break:break-all}
-.sc-voice-modal{width:min(680px,94vw);max-height:88vh;overflow:auto}
+.sc-voice-modal{width:min(680px,94cqw);max-height:88cqh;overflow:auto}
 .sc-voice-packs-pick{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
 .sc-voice-inspect{margin-top:10px;padding:9px 10px;border-radius:9px;border:1px solid rgba(56,189,248,.18);background:rgba(5,18,34,.45)}
 .sc-voice-inspect .meta{display:flex;gap:8px;flex-wrap:wrap;font-size:9.5px;color:#8fb6da;align-items:center}
@@ -699,26 +975,28 @@ window.__ModuleLoader__.load({
 .sc-voicec-unavailable{margin-top:12px;padding:16px;border-radius:14px;border:1px solid rgba(251,191,36,.3);
   background:linear-gradient(150deg,rgba(46,32,8,.55),rgba(8,18,30,.85));max-width:720px}
 .sc-voicec-unavailable b{font-size:14px;color:#fde68a;letter-spacing:.08em}
-.sc-voicec-modal{width:min(720px,94vw);max-height:90vh;overflow:auto}
+.sc-voicec-modal{width:min(720px,94cqw);max-height:90cqh;overflow:auto}
 .sc-voicec-pickrow{display:flex;gap:6px;align-items:center;margin-top:5px}
 .sc-voicec-pickrow .sc-mem-input{flex:1;min-width:0}
 .sc-voicec-pickrow .sc-btn{height:29px;padding:0 10px;font-size:9.5px;white-space:nowrap}
 .sc-voicec-result{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:#bfe9ff}
-@media (max-width: 720px){
+@container (max-width: 720px){
   .sc-voicec-form{grid-template-columns:1fr}
   .sc-voicec-grid{grid-template-columns:1fr}
   .sc-voicec-connect{padding:12px}
 }
-@media (max-width: 720px){
+@container (max-width: 720px){
   .sc-mem-setrow{grid-template-columns:1fr}
   .sc-mem-index .hd{display:none}
   .sc-mem-index .tr{grid-template-columns:1fr 1fr;row-gap:4px}
-  .sc-space-canvas{height:clamp(280px,42vh,460px)}
+  .sc-mem-index .tr .nm{grid-column:1/-1}
+  .sc-mem-index .tr [data-label]::before{content:attr(data-label) '：';color:#8fb8d8}
+  .sc-space-canvas{height:clamp(280px,42cqh,460px)}
   .sc-mem-inline select.sc-mem-input{min-width:0;width:100%}
   .sc-voice-grid{grid-template-columns:1fr}
   .sc-voice-form{grid-template-columns:1fr}
   .sc-voice-status{align-items:flex-start}
-  .sc-voice-modal{width:96vw}
+  .sc-voice-modal{width:96cqw}
 }
 @media (prefers-reduced-motion: reduce){
   .sc-spin{animation:none}
@@ -769,7 +1047,7 @@ window.__ModuleLoader__.load({
 .sc-legend i.off{background:#475569}
 
 /* 模块�?*/
-.sc-module{position:absolute;inset:0;padding:26px 30px;overflow:auto}
+.sc-module{position:absolute;inset:0 0 calc(var(--sc-maid-logo-bottom) + var(--sc-maid-logo-size));padding:26px 30px;overflow:auto}
 .sc-module h2{margin:4px 0 6px;font-size:20px;letter-spacing:.1em;color:#eaf7ff}
 .sc-module .sub{font-size:11px;letter-spacing:.18em;color:#5f8fbb}
 .sc-chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px}
@@ -777,12 +1055,80 @@ window.__ModuleLoader__.load({
 .sc-box{border:1px solid rgba(56,189,248,.16);border-radius:12px;padding:16px 18px;background:rgba(6,16,32,.55);max-width:640px}
 .sc-box p{margin:0 0 10px;font-size:12px;line-height:1.8;color:#8fb6da}
 
+.sc-planet-cap-panel{display:grid;gap:9px;margin:0 0 12px;max-width:none}
+.sc-planet-cap-panel h4,.sc-planet-cap-panel p{margin:0}
+.sc-planet-cap-panel h4{color:#eaf7ff;font-size:14px}
+.sc-planet-cap-actions,.sc-planet-cap-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.sc-planet-cap-row>input,.sc-planet-cap-row>select{flex:1 1 160px;min-width:0;min-height:30px;box-sizing:border-box;
+  border:1px solid #7ca5ca55;border-radius:6px;background:#071524;color:#deebf7;padding:6px 8px;font:inherit}
+.sc-planet-cap-panel .sc-btn:disabled{opacity:.48;cursor:default}
+.sc-planet-cap-panel :is(button,input,select):focus-visible{outline:2px solid #67e8f9;outline-offset:2px}
+.sc-planet-tool-file{overflow-wrap:anywhere;color:#9fc3e8;font-size:12px}
+.sc-planet-tool-list{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.sc-planet-tool-list li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.sc-planet-tool-list li :is(strong,small){overflow-wrap:anywhere}
+.sc-planet-tool-list li small{color:#9fc3e8}
+
 .sc-flow{position:relative;z-index:8;display:flex;align-items:center;gap:8px;padding:8px 18px;font-size:10px;
   letter-spacing:.16em;color:#5f8fbb;border-top:1px solid rgba(56,189,248,.10)}
+/* __INTERIOR_THEME__ */
 .sc-pill{padding:2px 7px;border-radius:999px;border:1px solid rgba(56,189,248,.28);color:#7dd3fc}
 `;
 
     /* ┢�┢� 星空 ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢� */
+    /* 固定画框（样式见 .sc-frame）：界面整体等比缩放后，屏幕上看到的大小 ≠ 排版大小。
+       frameBox 给出一个元素的排版尺寸、它在屏幕上的位置，以及当前缩放倍数 zoom：
+       画布按排版尺寸作画、按屏幕实际像素建底图，画出来的东西才跟着界面一起缩放而且不糊；
+       鼠标位置要先除以 zoom 才能和排版坐标比较。 */
+    const frameBox = (el) => {
+      const seen = el.getBoundingClientRect();
+      const width = el.offsetWidth || seen.width;
+      const height = el.offsetHeight || seen.height;
+      const zoom = width > 0 && seen.width > 0 ? seen.width / width : 1;
+      return { left: seen.left, top: seen.top, width, height, zoom };
+    };
+    function displayRatio() {
+      const value = Number(window.devicePixelRatio);
+      return Number.isFinite(value) && value > 0 ? value : 1;
+    }
+
+    function subscribeDisplayRatio(notify) {
+      let query;
+      function watch() {
+        query?.removeEventListener('change', watch);
+        query = window.matchMedia(`(resolution: ${displayRatio()}dppx)`);
+        query.addEventListener('change', watch);
+        notify();
+      }
+      watch();
+      window.addEventListener('resize', notify);
+      return () => {
+        query.removeEventListener('change', watch);
+        window.removeEventListener('resize', notify);
+      };
+    }
+
+    const FRAME_DESIGN_WIDTH = 1120;
+    const FRAME_DESIGN_HEIGHT = 840;
+    const FRAME_PIXEL_SCALE = 2080 / FRAME_DESIGN_WIDTH;
+
+    function useFrameFit(viewportRef) {
+      const ratio = React.useSyncExternalStore(subscribeDisplayRatio, displayRatio);
+      React.useLayoutEffect(() => {
+        const viewport = viewportRef.current;
+        if (!viewport) return;
+        function fit() {
+          const scale = Math.min(FRAME_PIXEL_SCALE / ratio,
+            viewport.clientWidth / FRAME_DESIGN_WIDTH, viewport.clientHeight / FRAME_DESIGN_HEIGHT);
+          viewport.style.setProperty('--sc-frame-scale', String(scale));
+        }
+        fit();
+        const observer = new ResizeObserver(fit);
+        observer.observe(viewport);
+        return () => observer.disconnect();
+      }, [viewportRef, ratio]);
+    }
+
     function useStars(canvasRef) {
       useEffect(() => {
         const canvas = canvasRef.current;
@@ -795,16 +1141,15 @@ window.__ModuleLoader__.load({
           a: Math.random() * 0.6 + 0.2, tw: Math.random() * Math.PI * 2,
         }));
         const fit = () => {
-          const rect = canvas.getBoundingClientRect();
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const rect = frameBox(canvas);
+          // Keep the stars sharp even when a panel opened in a small window is enlarged.
+          const dpr = FRAME_PIXEL_SCALE;
           canvas.width = Math.max(1, Math.floor(rect.width * dpr));
           canvas.height = Math.max(1, Math.floor(rect.height * dpr));
           g.setTransform(dpr, 0, 0, dpr, 0, 0);
           return rect;
         };
         let rect = fit();
-        const onResize = () => { rect = fit(); };
-        window.addEventListener('resize', onResize);
         let t = 0;
         const draw = () => {
           if (stopped) return;
@@ -820,7 +1165,7 @@ window.__ModuleLoader__.load({
           raf = requestAnimationFrame(draw);
         };
         raf = requestAnimationFrame(draw);
-        return () => { stopped = true; cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); };
+        return () => { stopped = true; cancelAnimationFrame(raf); };
       }, [canvasRef]);
     }
 
@@ -847,16 +1192,14 @@ window.__ModuleLoader__.load({
         ];
 
         const fit = () => {
-          const box = canvas.getBoundingClientRect();
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const box = frameBox(canvas);
+          const dpr = FRAME_PIXEL_SCALE;
           canvas.width = Math.max(1, Math.floor(box.width * dpr));
           canvas.height = Math.max(1, Math.floor(box.height * dpr));
           g.setTransform(dpr, 0, 0, dpr, 0, 0);
           rect = { width: box.width, height: box.height };
         };
         fit();
-        const onResize = () => fit();
-        window.addEventListener('resize', onResize);
 
         const at = (pa, pb, pc, pd, t) => {
           const u = 1 - t;
@@ -909,7 +1252,6 @@ window.__ModuleLoader__.load({
         return () => {
           stopped = true;
           cancelAnimationFrame(raf);
-          window.removeEventListener('resize', onResize);
         };
       }, []);
 
@@ -968,7 +1310,9 @@ window.__ModuleLoader__.load({
           h('i', { style: { left: '50%', top: '2%' } }),
           h('i', { style: { left: '97%', top: '62%', animationDelay: '-1s' } }),
           h('i', { style: { left: '12%', top: '78%', animationDelay: '-2s' } })),
-        h('div', { className: 'sc-orbit', onClick: (e) => { e.stopPropagation(); onOutside(); }, role: 'button', tabIndex: 0, title: '进入适配器星环' },
+        h('div', { className: 'sc-orbit', onClick: (e) => { e.stopPropagation(); onOutside(); }, onKeyDown: (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOutside(); }
+        }, role: 'button', tabIndex: 0, title: '进入适配器星环' },
           h('span', { className: 'hint' }, '点这里出去 · 适配器星环')),
         h('button', { className: 'sc-core', onClick: onInside, title: '进入内核' },
           h('div', { className: 'sc-core-name' }, '内核'),
@@ -979,38 +1323,312 @@ window.__ModuleLoader__.load({
     }
 
     /* ┢�┢� 内层：中央圆�?+ 左右两列菜单（Endfield �?HUD�?┢�┢�┢�┢�┢�┢�┢�┢�┢� */
+    const KERNEL_API_BASE = (() => {
+      try {
+        if (typeof window === 'undefined') return '';
+        return String(window.__SURFCORE_KERNEL_API__ || '');
+      } catch { return ''; }
+    })();
+
+    function readHiddenPlanets() {
+      try {
+        const raw=localStorage.getItem('surfcore.hidden');
+        const ids=raw===null?[]:JSON.parse(raw);
+        return Array.isArray(ids) && ids.every(id=>typeof id==='string') ? ids : null;
+      } catch { return null; }
+    }
+    const powerStateLabel = state => ({ready:'已启动',running:'已启动',awaiting:'等待回执',stopped:'已停止',queued:'等待启动',starting:'正在启动',stopping:'正在停止',blocked:'需要处理',failed:'启动失败',fault:'故障',disabled:'已停用',unavailable:'不可用',loaded:'已装载',waiting:'等待装载','installed-disabled':'未启动',idle:'待启动',unknown:'状态未知'})[state] || '状态未知';
+    const powerSpinner = () => h('span',{className:'sc-power-spinner','aria-hidden':true});
+    const powerReady = item => ['ready','running'].includes(item?.state);
+    function KernelPower({ onStatusChange, onOpenNexus, readHidden = () => [] } = {}) {
+      const [status, setStatus] = useState(null);
+      const receiptEpoch = useRef(0);
+      const [draft, setDraft] = useState(null);
+      const [open, setOpen] = useState(false);
+      const [busy, setBusy] = useState('');
+      const [notice, setNotice] = useState(null);
+      const [available, setAvailable] = useState(true);
+      const [loading, setLoading] = useState(false);
+      const actionRef = useRef(false);
+      const readGeneration = useRef(0), readController = useRef(null), mounted = useRef(true);
+      useEffect(() => { onStatusChange?.(available ? busy || status?.memory?.state || 'unknown' : 'unknown'); }, [available, busy, status, onStatusChange]);
+      const failureText = (error, fallback) => typeof error === 'string' ? error
+        : [error?.code, error?.message || fallback, error?.hint].filter(Boolean).join(' · ');
+      const invalidateRead = () => { readGeneration.current++; readController.current?.abort(); readController.current = null; };
+
+      const load = async (authorizationNotice) => {
+        const fromAuthorization = actionRef.current && actionController.current && authorizationNotice?.controller === actionController.current;
+        if ((actionRef.current && !fromAuthorization) || !mounted.current) return;
+        invalidateRead();
+        const generation = readGeneration.current, controller = new AbortController(); readController.current = controller;
+        const current = () => mounted.current && generation === readGeneration.current;
+        const timer = setTimeout(() => controller.abort(), 12000);
+        setLoading(true);
+        try {
+          const sres = await fetch(KERNEL_API_BASE + '/surfcore-api/kernel/status', { credentials: 'same-origin', cache: 'no-store', signal: controller.signal });
+          const s = await sres.json().catch(() => null);
+          if (!current()) return;
+          const c = s?.config;
+          if (!sres.ok || !s?.ok || !c || !['starting', 'running', 'stopping', 'stopped', 'partial'].includes(s.state)) {
+            throw Object.assign(new Error(failureText(s?.error, '状态读取未确认，请刷新重试')), { readable: true });
+          }
+          setStatus(s);
+          setDraft(c);
+          setAvailable(true);
+          setNotice(fromAuthorization ? authorizationNotice.notice : null);
+        } catch (error) {
+          if (!current()) return;
+          setStatus(null);
+          setAvailable(false);
+          setNotice({ ok: false, text: controller.signal.aborted ? '状态读取超时，当前状态未知。请刷新核对，不要重复启停。'
+            : error?.readable ? error.message : '无法读取内核状态，当前状态未知。请检查连接后刷新。' });
+        } finally {
+          clearTimeout(timer);
+          if (current()) { readController.current = null; setLoading(false); }
+        }
+      };
+
+      useEffect(() => {
+        mounted.current = true; load();
+        const hidden = () => {
+          if (document.hidden && readController.current) { invalidateRead(); setLoading(false); setStatus(null); setAvailable(false); }
+          else if (!document.hidden) load();
+        };
+        document.addEventListener('visibilitychange', hidden);
+        return () => { mounted.current = false; invalidateRead(); document.removeEventListener('visibilitychange', hidden); };
+      }, []);
+
+      const actionController = useRef(null);
+      useEffect(() => () => actionController.current?.abort(), []);
+      // Read one snapshot at a time while the visible window is following a startup.
+      const following = busy === 'start' || (!busy && status?.state === 'starting');
+      useEffect(() => {
+        if (!following) return;
+        let done=false, timer, active;
+        const follow=async()=>{
+          if (done || document.hidden) return;
+          const epoch=receiptEpoch.current, ctrl=new AbortController(); active=ctrl;
+          const limit=setTimeout(()=>ctrl.abort(),12000);
+          try {
+            const res=await fetch(KERNEL_API_BASE+'/surfcore-api/kernel/status',{credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
+            const snap=await res.json();
+            if (!res.ok || !snap?.ok) throw Error('progress');
+            if (!done && epoch===receiptEpoch.current && active===ctrl && !ctrl.signal.aborted && (snap.state==='starting' || !actionRef.current)) {
+              setStatus(snap); setAvailable(true); setNotice(null);
+            }
+          } catch {
+            if (!done && active===ctrl && epoch===receiptEpoch.current && !document.hidden) {
+              setStatus(null);
+              if (!actionRef.current) setAvailable(false);
+              setNotice({ok:false,text:actionRef.current ? '进度暂时未知，正在等待启动结果。' : '进度暂时未知，请刷新状态。'});
+            }
+          }
+          finally {clearTimeout(limit);if (!done && active===ctrl && !document.hidden) timer=setTimeout(follow,900);}
+        };
+        const visibility=()=>{clearTimeout(timer);active?.abort();active=null;if(!document.hidden)follow();};
+        timer=setTimeout(follow,350);document.addEventListener('visibilitychange',visibility);
+        return ()=>{done=true;clearTimeout(timer);active?.abort();document.removeEventListener('visibilitychange',visibility);};
+      },[following]);
+      const start = async (next) => {
+        if (!next || actionRef.current || !mounted.current) return false;
+        invalidateRead(); setLoading(false); actionRef.current=true;
+        setBusy('start'); setNotice(null); setOpen(true); setStatus(null);
+        const ctrl=new AbortController(); actionController.current=ctrl;
+        const limit=setTimeout(()=>ctrl.abort(),180000);
+        try {
+          let orbit=null;
+          try {
+            const packs=await reflexModsApi.packages(ctrl.signal);
+            const hiddenPlanets=readHidden();
+            if (packs.ok && packs.data?.state==='ready' && validInstalledRows(packs.data.packages) && Array.isArray(hiddenPlanets)) {
+              orbit=packs.data.packages.filter(row=>!hiddenPlanets.includes(row.packId)).map(({packId,digest})=>({packId,digest}));
+            }
+          } catch { /* The core still starts. Null requests an explicit unknown orbit receipt. */ }
+          if (!mounted.current || ctrl.signal.aborted) throw Error('启动请求中断，请刷新核对');
+          const res=await fetch(KERNEL_API_BASE+'/surfcore-api/kernel/start',{
+            method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},signal:ctrl.signal,
+            body:JSON.stringify({config:next,orbit,startSelectedModels:true}),
+          });
+          const data=await res.json();
+          if (!mounted.current) return false;
+          if (!Array.isArray(data?.components) || !['running','partial','stopped'].includes(data.state)) throw Error(failureText(data?.error,'未取得完整启动回执，请刷新核对'));
+          setStatus(data); setAvailable(true); setDraft(data.config ?? next);
+          setNotice(data.ok && res.ok ? null : {ok:false,text:failureText(data.error,'启动未完成')});
+          try { notifyModuleChange(); } catch { /* The lifecycle receipt is authoritative. */ }
+          return data.ok && res.ok;
+        } catch (error) {
+          if (!mounted.current) return false;
+          setStatus(null);setAvailable(false);
+          setNotice({ok:false,text:(ctrl.signal.aborted?'启动回执超时':String(error?.message || error))+'。当前状态未知，请刷新核对。'});return false;
+        } finally {receiptEpoch.current++;clearTimeout(limit);actionController.current=null;actionRef.current=false;if(mounted.current)setBusy('');}
+      };
+
+      const stop = async () => {
+        if (actionRef.current || !mounted.current) return false;
+        invalidateRead(); setLoading(false);
+        actionRef.current = true;
+        const ctrl=new AbortController(); actionController.current=ctrl;
+        const limit=setTimeout(()=>ctrl.abort(),180000);
+        setBusy('stop');
+        setNotice(null);
+        try {
+          const res = await fetch(KERNEL_API_BASE + '/surfcore-api/kernel/stop', {
+            method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}', signal:ctrl.signal,
+          });
+          const data = await res.json().catch(() => null);
+          if (!mounted.current) return false;
+          if (!res.ok || !data?.ok) {
+            if (!Array.isArray(data?.components) || data.state!=='partial') throw new Error(failureText(data?.error,'停止回执未知，请刷新核对'));
+            setStatus(data); setAvailable(true); setNotice({ok:false,text:failureText(data.error,'部分停止')}); return false;
+          }
+          setStatus(data);
+          setAvailable(true);
+          setNotice({ ok: true, text: '内核已停止。' });
+          return true;
+        } catch (error) {
+          if (!mounted.current) return false;
+          setStatus(null); setAvailable(false);
+          setNotice({ ok: false, text: String(error?.message || error) });
+          return false;
+        } finally { clearTimeout(limit); receiptEpoch.current++; actionController.current=null; actionRef.current = false; if (mounted.current) setBusy(''); }
+      };
+
+      const running = status && status.state === 'running';
+      const partial = status && status.state === 'partial';
+      const starting = busy === 'start' || (status && status.state === 'starting');
+      const stopping = busy === 'stop' || status?.state === 'stopping';
+      const unknown = !available || !status;
+      const startBlock = !running && !starting && !stopping && status?.startBlock;
+      const coreNotice = startBlock && h('div',{className:open ? 'sc-power-msg' : 'sc-power-toast',role:'status'},
+        h('span',null,startBlock.message),
+        startBlock.code==='nexus.card.missing' && onOpenNexus
+          ? h('button',{className:'sc-btn ghost',onClick:onOpenNexus},'前往自主意识')
+          : h('small',null,' '+(startBlock.hint || '请刷新状态')),
+        partial && !open ? h('button',{className:'sc-btn ghost',onClick:()=>setOpen(true)},'启动明细') : null);
+      const label = stopping ? '停止中…' : starting ? '启动中…' : loading ? '读取状态…' : unknown ? '状态未知'
+        : partial ? '重试启动'
+          : running ? '停止内核' : '启动内核';
+      const components=status?.components ?? [], modules=status?.orbit?.modules ?? [];
+      const activeNames = [...components.flatMap(c=>c.children?.length ? c.children : [c]), ...modules]
+        .filter(row=>row.state==='starting').map(row=>row.name);
+      const stageLabel = activeNames.length ? '正在启动 · '+activeNames.join('、')
+        : ({core:'正在启动内核',media:'正在启动选用的本地模型',orbit:'正在启动在轨模块'}[status?.stage] || '正在等待启动回执');
+      const problems=components.filter(c=>!powerReady(c)).map(c=>c.name).concat(modules.filter(m=>!powerReady(m) || m.arcs?.some(a=>a.state!=='loaded')).map(m=>m.name),status?.orbit?.error?['轨道清单']:[]);
+      const sub=stopping?'正在停止各项服务':starting?'正在核对各项回执':unknown?'刷新后确认运行状态':partial?'待处理：'+(problems.join('、') || '查看明细'):running && components.length===5?'五项内核均已启动 · 在轨模块 '+modules.length+' 个':running?'已收到内核运行回执':'内核已停止';
+      const authorizeNexus = async () => {
+        if (actionRef.current) return;
+        actionRef.current = true;
+        const controller = actionController.current = new AbortController();
+        invalidateRead(); setLoading(false); setBusy('authorize'); setNotice(null);
+        try {
+          const reply = await requestNativeWindow('/setup-persona',{base:KERNEL_API_BASE+'/surfcore-api/kernel',domain:'kernel',label:'自主意识授权'},controller);
+          if (!mounted.current || controller.signal.aborted) return;
+          const result = reply.ok && reply.data?.result;
+          await load({controller,notice:{ok:result==='saved' || result==='cancelled',text:result==='saved'?'本机运行授权已保存。请以刷新后的启动回执为准。':result==='cancelled'?'已取消授权。':failureText(reply.error,'未取得授权回执，请刷新核对。')}});
+        } catch { if (mounted.current) setNotice({ok:false,text:'授权结果未知，请刷新核对。'}); }
+        finally {actionController.current=null;actionRef.current=false;if(mounted.current)setBusy('');}
+      };
+      const renderPart=(item,key)=>h('li',{key,className:'sc-power-part','data-state':item.state},
+        h('div',null,h('strong',null,item.name),h('span',null,item.state==='starting' && powerSpinner(),powerStateLabel(item.state))),
+        item.error ? h('small',null,
+          item.id==='nexus' && status?.startBlock===null && ['nexus.grant.missing','nexus.session.unbound'].includes(item.error.code) ? '已读到人格卡。' : '',
+          item.error.message || '原因待核对') : item.detail ? h('small',null,item.detail) : null,
+        item.error?.hint ? h('small',null,item.error.hint) : null,
+        item.id==='nexus' && item.error?.code==='nexus.grant.missing' && h('button',{className:'sc-btn',disabled:!!busy,onClick:authorizeNexus},busy==='authorize'?'等待本机确认…':'授权自主意识运行'),
+        item.error?.code ? h('details',null,h('summary',null,'技术详情'),h('code',null,item.error.code)) : null,
+        moduleStartReasons(item).length?h('small',null,moduleStartReasons(item).join(' ')):null,
+        item.children?.length?h('ul',null,...item.children.map(child=>renderPart(child,child.id))):null,
+        item.arcs?.length?h('ul',null,...item.arcs.map(arc=>renderPart({...arc,name:'反射弧 · '+arc.id},arc.id))):null);
+
+      return h('div', null,
+        h('div', { className: 'sc-power' },
+          h('button', {
+            className: 'sc-power-btn',
+            disabled: unknown || loading || !!busy || starting || stopping || !draft,
+            title: unknown ? '当前状态未知，请先刷新核对' : '启动五项内核、选用的本地模型程序与在轨模块，或停止内核',
+            onClick: () => running ? stop() : start(draft),
+          },
+            h('span', { className: 'k' }, 'KERNEL POWER'),
+            h('span', { className: 'v' }, starting && powerSpinner(),label),
+            h('span', { className: 's' }, sub)),
+          h('button', {
+            className: 'sc-power-gear',
+            disabled: !busy && (unknown || loading || !draft),
+            title: '内核启动状态',
+            onClick: () => { setOpen(true); setNotice(null); },
+          }, '⚙')),
+        !open && coreNotice,
+        !startBlock && h('div', { className: 'sc-power-hint' },
+          starting?'正在启动，可查看实时明细':unknown?'当前状态尚未确认，请刷新核对':partial?'查看启动明细可核对原因和处理办法':running?'内核运行中':'启动时将运行选用的本地模型程序及在轨模块'),
+        h('button',{className:'sc-power-refresh',onClick:load,disabled:!!busy||loading},loading?'读取中…':'刷新状态'),
+        !open && !startBlock && (partial || notice)?h('div',{className:'sc-power-toast'+(notice?.ok?' ok':'')},
+          h('span',null,notice?.text || sub),partial?h('button',{className:'sc-btn ghost',onClick:()=>setOpen(true)},'启动明细'):null,
+          partial?h('button',{className:'sc-btn ghost',onClick:stop,disabled:!!busy},'停止内核'):null):null,
+
+        open ? h('div', {
+          className: 'sc-modal-mask',
+          onClick: (e) => { if (e.target === e.currentTarget && !busy) setOpen(false); },
+          onContextMenu: (e) => {
+            e.stopPropagation();
+            if (isEditableContextTarget(e.target)) return;
+            e.preventDefault();
+            setOpen(false);
+          },
+        },
+          h('div', { className: 'sc-power-dialog', role: 'dialog', 'aria-modal': true, 'aria-label': '内核启动状态' },
+            h('h3', null, '内核启动状态'),
+            coreNotice,
+            h('p',{'aria-live':'polite'},starting && powerSpinner(),starting?stageLabel:sub),
+            h('div',{className:'sc-power-scroll',tabIndex:0,'aria-label':'组件、模块和反射弧明细'},
+            h('ul',{className:'sc-power-parts'},...(components.length?components:['大脑','记忆','感官','表达','自主意识'].map(name=>({name,state:starting && !notice ? 'awaiting' : 'unknown'}))).map(c=>renderPart(c,c.id||c.name))),
+            h('h4',null,'在轨模块与反射弧'),
+            status?.orbit?.error?h('p',null,failureText(status.orbit.error,'清单待核对')):null,
+            modules.length?h('ul',{className:'sc-power-parts'},...modules.map(m=>renderPart(m,m.packId))):h('p',null,!status||starting?'等待轨道回执':status.state==='stopped'?'启动时读取当前轨道':status.orbit && !status.orbit.error?'本次没有在轨模块':'轨道清单待核对'),
+            notice?h('div',{className:'sc-power-msg'+(notice.ok?' ok':'')},notice.text):null),
+            h('div',{className:'sc-power-actions'},
+              h('button',{className:'sc-btn ghost',onClick:()=>setOpen(false)},'关闭'),
+              h('button',{className:'sc-btn ghost',disabled:!!busy||loading,onClick:load},'刷新状态'),
+              partial||running?h('button',{className:'sc-btn ghost',disabled:!!busy||loading,onClick:stop},'停止内核'):null,
+              !running?h('button',{className:'sc-btn',disabled:!!busy||loading||!available||!draft||starting||stopping,onClick:()=>start(draft)},starting?'启动中…':partial?'重试启动':'启动全部组件'):null))) : null);
+    }
+
     function KernelDeck(props) {
-      const { onOpenGroup } = props;
+      const { onOpenNexus, onOpenGroup, reflexFace, onReflexFlip } = props;
       const [broken, setBroken] = useState(null);
-      const left = GROUPS.slice(0, 2);
-      const right = GROUPS.slice(2);
+      const [powerState, setPowerState] = useState('unknown');
+      const left = GROUPS.filter((g) => g.position === 'left');
+      const right = GROUPS.filter((g) => g.position === 'right');
 
       /* 布局自检：容器高度为 0 时直接报红框，不是空屏 */
       useEffect(() => {
-        const timer = setTimeout(() => {
+        const check = () => {
           const el = document.querySelector('.sc-holo');
           if (!el) { setBroken('没找到 .sc-holo 容器'); return; }
-          const box = el.getBoundingClientRect();
+          const box = frameBox(el);
           if (box.height < 120 || box.width < 120) {
             setBroken('容器尺寸异常：' + Math.round(box.width) + '×' + Math.round(box.height));
+          } else {
+            setBroken(null);
           }
-        }, 350);
-        return () => clearTimeout(timer);
+        };
+        const timer = setTimeout(check, 350);
+        return () => {
+          clearTimeout(timer);
+        };
       }, []);
 
-      const countOf = (group) => group.blocks.reduce((n, id) => n + capOf(id).length, 0);
       const menu = (group, side, i) => {
-        const solo = group.id === 'other';
         return h('button', {
           key: group.id,
-          className: 'sc-menu sc-group' + (solo ? ' solo' : ''),
+          className: 'sc-menu sc-group',
+          'data-system': group.id,
+          disabled: !!group.pending,
           style: { '--rd': (0.08 + i * 0.08).toFixed(2) + 's' },
           onClick: () => onOpenGroup(group.id),
-          title: solo ? '' : group.note,
+          title: group.pending || group.note,
         },
           h('span', { className: 'nm' }, group.name),
-          solo ? null : h('span', { className: 'g-sub' }, group.note),
-          solo ? null : h('span', { className: 'ct' }, countOf(group) + ' 项'),
+          h('span', { className: 'g-sub' }, group.note),
           h('span', { className: 'tick' }),
           h('span', { className: 'bar' }));
       };
@@ -1031,6 +1649,8 @@ window.__ModuleLoader__.load({
 
       return h('div', { className: 'sc-holo' },
         h('div', { className: 'sc-holo-glow' }),
+        h('div', { className: 'sc-autonomy' }, h(ReflexModeCard, { onOpenNexus, face: reflexFace, onFlip: onReflexFlip, refreshKey: powerState, onOpen: () => onOpenGroup('consciousness') })),
+        h('button', { className: 'sc-btn ghost sc-kernel-settings', onClick: () => onOpenGroup(SETTINGS_GROUP.id) }, SETTINGS_GROUP.name),
         h('div', { className: 'sc-layout' },
           h('div', { className: 'sc-col left' }, left.map((g, i) => menu(g, 'left', i))),
           h('div', { className: 'sc-center' },
@@ -1057,7 +1677,8 @@ window.__ModuleLoader__.load({
                 h('div', { className: 'a' }, '内核'),
                 h('div', { className: 'b2' }, 'KERNEL')))),
           h('div', { className: 'sc-col right' }, right.map((g, i) => menu(g, 'right', i)))),
-        h('div', { className: 'sc-holo-tip' }, '四个入口 · 意识 / 记忆 / 感官 / 其他 · 点一项进入 · 右键返回'),
+        h('div', { className: 'sc-holo-tip' }, '自主意识 / 大脑 / 记忆 / 感官 / 表达 · 右键返回'),
+        h(KernelPower, { onOpenNexus, onStatusChange: setPowerState, readHidden:props.readHidden }),
       );
     }
 
@@ -1146,7 +1767,7 @@ window.__ModuleLoader__.load({
         .sort((a, b) => b.depth - a.depth);   // 远的先画，近的后画
     }
 
-    const MEM_MODEL_STATUS = { installed: '已安装', 'not-installed': '未安装', running: '运行中' };
+    const MEM_MODEL_STATUS = { installed: '已安装', 'not-installed': '未安装', running: '运行中', starting: '正在启动', stopping: '正在停止', failed: '进程已退出', unknown: '状态未知', ready: '测试可用', error: '测试失败' };
     const MEM_PROVIDER_STATUS = { ready: '就绪', 'no-index': '已配置 · 未建索引', unconfigured: '未配置', error: '错误', unknown: '状态未知' };
     const MEM_GROUP_LABEL = { basic: '基础', advanced: '进阶', experiment: '实验' };
     const MEM_PROVIDER_TABS = [
@@ -1160,14 +1781,15 @@ window.__ModuleLoader__.load({
     /* ── API 层：唯一出口，统一信封/超时/取消/错误归一 ───────────────── */
     async function memRequest(path, options) {
       const opt = options || {};
+      const base = opt.base || MEM_API_BASE, domain = opt.domain || 'memory', label = opt.label || '记忆';
       const method = opt.method || 'GET';
-      const timeoutMs = Number(opt.timeoutMs) || 12000;
+      const timeoutMs = opt.timeoutMs === 0 ? 0 : Number(opt.timeoutMs) || 12000;
       if (typeof fetch !== 'function') {
-        return { ok: false, error: memErr('ui.no-fetch', '当前环境没有 fetch，读不了记忆接口', '在 DSH Web 面板里打开；不要用构建快照当数据', { retryable: false }) };
+        return { ok: false, error: memErr('ui.no-fetch', '当前环境没有 fetch，读不了' + label + '接口', '在 DSH Web 面板里打开；不要用构建快照当数据', { retryable: false }) };
       }
       const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
       let timedOut = false;
-      const timer = setTimeout(() => {
+      const timer = opt.timeoutMs === 0 ? null : setTimeout(() => {
         timedOut = true;
         try { if (ctrl) ctrl.abort(); } catch (error) { /* 已中止 */ }
       }, timeoutMs);
@@ -1179,28 +1801,30 @@ window.__ModuleLoader__.load({
       }
       let res = null;
       let netErr = null;
+      let text = '';
       try {
-        res = await fetch(MEM_API_BASE + path, {
+        res = await fetch(base + path, {
           method,
           credentials: 'same-origin',
-          headers: opt.form || opt.body === undefined ? undefined : { 'content-type': 'application/json' },
+          headers: opt.form && opt.toolReceipt && base==='/surfcore-api/packs' && path.startsWith('/install-tool-zip?')
+            ? { 'x-surfcore-tool-receipt': opt.toolReceipt }
+            : opt.form || opt.body === undefined ? undefined : { 'content-type': 'application/json' },
           body: opt.form ? opt.form : (opt.body === undefined ? undefined : JSON.stringify(opt.body)),
           signal: ctrl ? ctrl.signal : undefined,
         });
+        text = await res.text();
       } catch (error) {
         netErr = error;
       }
       clearTimeout(timer);
       if (outer && typeof outer.removeEventListener === 'function') outer.removeEventListener('abort', relay);
 
-      if (netErr) {
+      if (netErr || timedOut || (outer && outer.aborted)) {
         if (outer && outer.aborted) return { ok: false, aborted: true, error: memErr('ui.aborted', '请求已取消', '', { retryable: true }) };
         if (timedOut) return { ok: false, error: memErr('ui.timeout', '请求超时（' + Math.round(timeoutMs / 1000) + 's）', '后端可能没响应；稍后重试', { retryable: true, unknown: true }) };
-        return { ok: false, error: memErr('ui.network', '连不上记忆接口', '确认 DSH Host 与 surfcore 后端在线，然后重试', { retryable: true, unknown: true }) };
+        return { ok: false, error: memErr('ui.network', '连不上' + label + '接口', '确认 DSH Host 与 surfcore 后端在线，然后重试', { retryable: true, unknown: true }) };
       }
 
-      let text = '';
-      try { text = await res.text(); } catch (error) { text = ''; }
       let payload = null;
       try { payload = text ? JSON.parse(text) : null; } catch (error) { payload = null; }
 
@@ -1210,10 +1834,10 @@ window.__ModuleLoader__.load({
           ok: false,
           status: res.status,
           error: memErr(
-            missing ? 'memory.api-not-mounted' : 'memory.api-not-json',
-            missing ? '记忆接口还没挂载（HTTP ' + res.status + '）' : '接口返回的不是 JSON（HTTP ' + res.status + '）',
-            missing ? '后端按 FRONTEND-HANDOFF §4 挂 /surfcore-api/memory 后重试' : '路由可能没挂载、被页面兜底或被代理改写了；确认 API 路径后重试',
-            { retryable: true, notWired: true, unknown: false },
+            missing ? domain + '.api-not-mounted' : domain + '.api-not-json',
+            missing ? label + '接口还没挂载（HTTP ' + res.status + '）' : '接口返回的不是 JSON（HTTP ' + res.status + '）',
+            missing ? '重新加载后端并刷新页面后重试' : '接口响应无法确认；请刷新核对实际状态',
+            { retryable: true, notWired: domain === 'lexicon' ? missing : true, unknown: domain === 'lexicon' && !missing },
           ),
         };
       }
@@ -1227,17 +1851,52 @@ window.__ModuleLoader__.load({
       return {
         ok: false,
         status: res.status,
+        ...(opt.keepErrorPayload ? { raw: payload } : {}),
         error: {
           code,
           message: String(e.message || ('接口失败（HTTP ' + res.status + '）')),
           hint: String(e.hint || '稍后重试；持续失败请把 code 反馈给后端'),
           retryable: e.retryable === true,
           notWired,
-          unknown: false,
+          unknown: domain === 'lexicon' && res.status >= 500 && !/^lexicon\.(kernel.stopped|readonly|save.failed)$/.test(code),
         },
       };
     }
 
+    // Desktop dialogs may stay open for minutes. Only short requests cross the host bridge.
+    async function requestNativeWindow(path, options, controller) {
+      const ticket=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+      const route=path+'?window='+ticket;
+      const {signal}=controller;
+      const cancel=()=>memRequest(route,{...options,method:'POST',body:{cancel:true}});
+      controller.cancelWindow=cancel;
+      signal.addEventListener('abort',cancel,{once:true});
+      const pause=()=>new Promise(resolve=>{
+        const finish=()=>{clearTimeout(timer);signal.removeEventListener('abort',finish);resolve();};
+        const timer=setTimeout(finish,800);
+        signal.addEventListener('abort',finish,{once:true});
+      });
+      try {
+        let reply=await memRequest(route,{...options,method:'POST',body:{},signal});
+        while (reply.ok && reply.data?.waiting===true && !signal.aborted) {
+          await pause();
+          if (!signal.aborted && !document.hidden) reply=await memRequest(route,{...options,signal});
+        }
+        if (!reply.ok && !signal.aborted) void cancel();
+        return reply;
+      } finally {signal.removeEventListener('abort',cancel);controller.cancelWindow=null;}
+    }
+    function useModelPathPicker() {
+      const active = useRef(null);
+      useEffect(() => () => { active.current?.abort(); active.current = null; }, []);
+      return async options => {
+        if (active.current) return { ok: false, cancelled: true };
+        const controller = new AbortController();
+        active.current = controller;
+        try { return await browseLocalPath(options, requestNativeWindow, controller); }
+        finally { if (active.current === controller) active.current = null; }
+      };
+    }
     const memApi = {
       overview: (signal) => memRequest('/overview', { signal }),
       settings: (signal) => memRequest('/settings', { signal }),
@@ -1270,15 +1929,17 @@ window.__ModuleLoader__.load({
         return memRequest('/vector/space?' + parts.join('&'), { signal });
       },
       vectorStatus: (signal) => memRequest('/vector/status', { signal }),
+      detachModel: (input) => memRequest('/models/detach', { method: 'POST', body: input }),
       vectorModels: (signal) => memRequest('/vector/models', { signal }),
       setMode: (mode) => memRequest('/mode', { method: 'POST', body: { mode } }),
       setVectorConfig: (config) => memRequest('/vector/config', { method: 'POST', body: config }),
-      maintain: (limit) => memRequest('/vector/maintain', { method: 'POST', body: { limit } }),
+      maintain: (limit, modelSpace) => memRequest('/vector/maintain', { method: 'POST', body: { limit, modelSpace } }),
       rebuild: (target) => memRequest('/vector/rebuild', {
         method: 'POST',
         body: Array.isArray(target) && target.length > 1 ? { modelSpaces: target } : { modelSpace: Array.isArray(target) ? target[0] : target },
       }),
       job: (id, signal) => memRequest('/jobs/' + encodeURIComponent(id), { signal }),
+      jobs: (signal) => memRequest('/jobs', { signal }),
       importModel: (file, kind) => {
         if (typeof FormData !== 'function') {
           return Promise.resolve({ ok: false, error: memErr('ui.no-formdata', '当前环境不支持文件上传', '换浏览器或升级 DSH 后重试', { retryable: false }) });
@@ -1289,6 +1950,14 @@ window.__ModuleLoader__.load({
         return memRequest('/models/import', { method: 'POST', form, timeoutMs: 120000 });
       },
       enableRuntime: (enabled) => memRequest('/runtime/enable', { method: 'POST', body: { enabled } }),
+      importDirectory: (sourceDir, kind) => memRequest('/models/import', { method: 'POST', body: { sourceDir, ...(kind ? { kind } : {}) } }),
+      importArchive: async (sourceZip, kind) => {
+        const result = await memRequest('/models/import', { method: 'POST', body: { sourceZip, ...(kind ? { kind } : {}) } });
+        if (result.ok && (typeof result.data?.jobId !== 'string' || !result.data.jobId || !['running', 'done', 'failed'].includes(result.data.state))) {
+          return { ok: false, error: memErr('memory.import.response', '导入请求结果未知', '刷新后台任务和模型列表核对，不要重复提交', { unknown: true, retryable: true }) };
+        }
+        return result;
+      },
       saveProvider: (id, config) => memRequest('/providers/' + encodeURIComponent(id) + '/config', { method: 'POST', body: config }),
       testProvider: (id) => memRequest('/providers/' + encodeURIComponent(id) + '/test', { method: 'POST', body: {}, timeoutMs: 30000 }),
     };
@@ -1320,10 +1989,13 @@ window.__ModuleLoader__.load({
       const aliveRef = useRef(true);
       const busyRef = useRef(false);
 
-      useEffect(() => () => {
-        aliveRef.current = false;
-        genRef.current += 1;
-        if (abortRef.current) { try { abortRef.current.abort(); } catch (error) { /* 已中止 */ } }
+      useEffect(() => {
+        aliveRef.current = true;
+        return () => {
+          aliveRef.current = false;
+          genRef.current += 1;
+          if (abortRef.current) { try { abortRef.current.abort(); } catch (error) { /* 已中止 */ } }
+        };
       }, []);
 
       const execute = (cursor, append) => {
@@ -1341,14 +2013,14 @@ window.__ModuleLoader__.load({
           busyRef.current = false;
           if (!res || res.aborted) return res;
           if (res.ok) {
-            setState((prev) => {
-              const incoming = res.data;
-              const merged = cursor && prev.data && Array.isArray(prev.data.items) && incoming && Array.isArray(incoming.items)
-                ? Object.assign({}, incoming, { items: prev.data.items.concat(incoming.items) })
-                : incoming;
-              const count = merged && Array.isArray(merged.items) ? merged.items.length : (merged ? 1 : 0);
-              return { phase: count ? 'ready' : 'empty', data: merged || null, error: null, at: Date.now() };
-            });
+            const incoming = res.data;
+            const previous = dataRef.current;
+            const merged = append && previous && Array.isArray(previous.items) && incoming && Array.isArray(incoming.items)
+              ? Object.assign({}, incoming, { items: previous.items.concat(incoming.items) })
+              : incoming;
+            const count = merged && Array.isArray(merged.items) ? merged.items.length : (merged ? 1 : 0);
+            dataRef.current = merged || null;
+            setState({ phase: count ? 'ready' : 'empty', data: merged || null, error: null, at: Date.now() });
           } else {
             const err = res.error || memErr('ui.unknown', '读取失败', '重试；持续失败请反馈', { retryable: true });
             const phase = err.notWired ? 'unavailable' : (err.unknown ? 'unknown' : 'failed');
@@ -1356,15 +2028,18 @@ window.__ModuleLoader__.load({
           }
           return res;
         };
-        return Promise.resolve(loadRef.current(ctrl ? ctrl.signal : null, cursor || null)).then(finish, (error) => finish({
+        const failed = (error) => finish({
           ok: false,
           error: memErr('ui.loader-exception', String((error && error.message) || error || '读取异常'), '重试；持续失败请反馈', { retryable: true }),
-        }));
+        });
+        try { return Promise.resolve(loadRef.current(ctrl ? ctrl.signal : null, cursor || null)).then(finish, failed); }
+        catch (error) { return Promise.resolve(failed(error)); }
       };
 
       useEffect(() => {
+        dataRef.current = null;
+        setState({ phase: enabled ? 'loading' : 'idle', data: null, error: null, at: 0 });
         if (!enabled) {
-          setState({ phase: 'idle', data: null, error: null, at: 0 });
           return undefined;
         }
         execute(null);
@@ -1536,6 +2211,106 @@ window.__ModuleLoader__.load({
       return state;
     }
 
+    /* 全局任务快照：属于壳，跨页面存在；后台工作不依赖此轮询。 */
+    function useBackgroundTasks(api, domain = 'memory') {
+      const [state, setState] = useState({ phase: 'loading', items: [], error: null, at: 0 });
+      const [revision, setRevision] = useState(0);
+      const apiRef = useRef(api); apiRef.current = api;
+      useEffect(() => {
+        let stopped = false; let timer = null; let controller = null; let generation = 0;
+        const clear = () => { if (timer !== null) clearTimeout(timer); timer = null; };
+        const schedule = () => { clear(); if (!stopped && document.visibilityState !== 'hidden') timer = setTimeout(tick, 2000); };
+        async function tick() {
+          if (stopped || document.visibilityState === 'hidden') return;
+          const token = ++generation;
+          controller?.abort(); controller = new AbortController();
+          try {
+            const result = await apiRef.current.jobs(controller.signal);
+            if (stopped || token !== generation) return;
+            if (result?.ok && Array.isArray(result.data?.items)) {
+              setState((old) => {
+                const items = result.data.items;
+                const running = (item) => ['queued', 'running', 'cancel_requested'].includes(item.state);
+                const lost = old.items.find((item) => running(item) && !items.some((next) => next.jobId === item.jobId));
+                if (!items.some(running) && (lost || (old.error?.code === domain + '.job-missing' && !items.length))) {
+                  return { phase: 'unknown', items: old.items.map((item) => ({ ...item, state: 'unknown' })),
+                    error: memErr(domain + '.job-missing', '原后台任务已不在当前进程中', domain === 'memory' ? '后端可能已重启；已保存索引保留，刷新确认当前任务后再操作' : '刷新任务与模型状态，检查恢复标记；不要把旧进度当成已安装', { retryable: true, unknown: true }), at: Date.now() };
+                }
+                return { phase: 'ready', items, error: null, at: Date.now() };
+              });
+            } else {
+              const error = result?.error || memErr('memory.jobs.invalid', '后台任务状态没有读到', '刷新状态重试；后端任务可能仍在运行', { retryable: true, unknown: true });
+              setState((old) => ({ ...old, phase: 'unknown', error, at: Date.now() }));
+            }
+          } catch {
+            if (stopped || token !== generation) return;
+            setState((old) => ({ ...old, phase: 'unknown', error: memErr('memory.jobs.network', '后台任务连接中断', '刷新确认；不会因此停止后端任务', { retryable: true, unknown: true }), at: Date.now() }));
+          }
+          if (!stopped && token === generation) schedule();
+        }
+        const onVisibility = () => {
+          clear(); generation += 1; controller?.abort();
+          if (document.visibilityState !== 'hidden') tick();
+        };
+        document.addEventListener?.('visibilitychange', onVisibility);
+        tick();
+        return () => { stopped = true; generation += 1; clear(); controller?.abort(); document.removeEventListener?.('visibilitychange', onVisibility); };
+      }, [revision]);
+      return { ...state, reload: () => { setState((old) => ({ ...old, phase: 'loading', ...(old.error?.code === domain + '.job-missing' ? { items: [], error: null } : {}) })); setRevision((value) => value + 1); } };
+    }
+    function useMemoryTasks(api = memApi) { return useBackgroundTasks(api, 'memory'); }
+    function useVoiceTasks(api = voiceControlApi) { return useBackgroundTasks(api, 'voice-import'); }
+
+    function VoiceTaskDock({ tasks, api = voiceControlApi }) {
+      const [collapsed, setCollapsed] = useState(false);
+      const [dismissed, setDismissed] = useState('');
+      const action = useMemoryAction();
+      const current = tasks.items.find((item) => ['queued','running','cancel_requested'].includes(item.state)) || tasks.items[0];
+      if (!current || (current.jobId === dismissed && ['done','failed','cancelled'].includes(current.state) && tasks.phase === 'ready')) return null;
+      const state = tasks.phase === 'unknown' || tasks.phase === 'loading' ? 'unknown' : current.state;
+      const active = ['queued','running','cancel_requested'].includes(state);
+      const stage = ({ checking:'检查源包',extracting:'解压模型包',copying:'复制模型文件',verifying:'校验暂存文件',flushing:'保存到磁盘',committing:'完成替换与登记',done:'已完成' })[current.stage] || '准备导入';
+      const label = ({ queued:'等待开始',running:stage,cancel_requested:'正在取消并保留原模型',done:'导入完成',cancelled:'已取消',failed:'导入失败',unknown:'结果尚未确认' })[state] || '状态未知';
+      const elapsed = Math.max(0, Math.floor(((current.finishedAt || tasks.at || Date.now()) - current.startedAt) / 1000));
+      const error = tasks.error || current.error;
+      const cancel = () => action.run('取消导入', () => api.cancelImport({ jobId: current.jobId })).then(() => tasks.reload());
+      return h('aside', { className:'sc-memory-task-dock', 'aria-label':'语音导入后台任务', onContextMenu:(e)=>e.stopPropagation() },
+        h('div',{className:'sc-mem-card-hd'},h('b',null,'导入 · '+(current.label || '语音模型')),
+          h('button',{className:'sc-btn ghost',onClick:()=>setCollapsed(!collapsed)},collapsed?'展开':'收起'),
+          !active && state !== 'unknown' ? h('button',{className:'sc-btn ghost',onClick:()=>setDismissed(current.jobId)},'关闭'):null),
+        h('div',null,label),
+        !collapsed ? h('div',null,
+          active ? h('div',{className:'hint'},'已用 '+elapsed+' 秒 · 可以继续使用其他页面'):null,
+          active && current.total > 0 ? h('progress',{max:current.total,value:Math.min(current.progress,current.total),style:{width:'100%'}}):null,
+          active && current.progress > 0 ? h('div',{className:'hint'},'本阶段已处理 '+(current.progress/1048576).toFixed(1)+' MB'+(current.total>0?' / '+(current.total/1048576).toFixed(1)+' MB':'')):null,
+          active && current.stage === 'committing' ? h('div',{className:'hint'},'正在安全提交，此时不能取消，请等待完成。'):null,
+          error ? h(MemErrorBlock,{phase:state==='unknown'?'unknown':'failed',error,compact:true}):null,
+          current.result?.warning ? h('div',{className:'sc-voicec-warn'},current.result.warning.message+' · '+current.result.warning.hint):null,
+          current.result?.sourceDeleteError ? h('div',{className:'hint'},'模型已安装，源包删除未完成；源包仍保留。'):null,
+          current.result?.sourceDeleted ? h('div',{className:'hint'},'模型已安装，原ZIP已按选项删除。'):null,
+          current.targetDir ? h('details',null,h('summary',null,'安装位置'),h('div',{className:'hint',style:{overflowWrap:'anywhere'}},current.targetDir)):null,
+          action.error ? h(MemErrorBlock,{phase:action.phase,error:action.error,compact:true}):null,
+          h('div',{className:'row'},
+            active && current.cancellable ? h('button',{className:'sc-btn ghost',disabled:action.busy,onClick:cancel},action.busy?'提交取消…':'取消导入'):null,
+            h('button',{className:'sc-btn ghost',onClick:tasks.reload},'刷新状态'))):null);
+    }
+
+    function MemoryTaskDock({ tasks }) {
+      const [collapsed, setCollapsed] = useState(false);
+      const [dismissed, setDismissed] = useState('');
+      const current = tasks.items.find((item) => item.state === 'running') || tasks.items[0];
+      if (!current && tasks.phase !== 'unknown') return null;
+      if (current?.jobId === dismissed && current.state !== 'running' && tasks.phase !== 'unknown') return null;
+      const phase = tasks.phase === 'unknown' ? 'unknown' : current?.state === 'running' ? 'running' : current?.state === 'done' ? 'done' : 'failed';
+      const label = ({ maintain: '建立记忆索引', rebuild: '重新建立索引', 'auto-index': '自动更新记忆索引', runtime: '本地模型', import: '导入模型' })[current?.kind] || '记忆后台任务';
+      return h('aside', { className: 'sc-memory-task-dock', 'aria-label': '记忆后台任务', onContextMenu: (event) => event.stopPropagation() },
+        h('div', { className: 'sc-mem-card-hd' }, h('b', null, label),
+          h('button', { className: 'sc-btn ghost', onClick: () => setCollapsed(!collapsed) }, collapsed ? '展开' : '收起'),
+          current && phase === 'done' ? h('button', { className: 'sc-btn ghost', onClick: () => setDismissed(current.jobId) }, '关闭') : null),
+        collapsed ? h('div', { className: 'hint' }, phase === 'running' ? '后台处理中 · 可以继续使用其他页面' : phase === 'done' ? '已完成' : phase === 'unknown' ? '状态未知，请展开查看' : '任务未完成，请展开查看')
+          : h(MemJobBar, { state: { phase, job: current, error: tasks.error || memJobError(current?.error), at: current?.finishedAt || tasks.at }, label, onRetry: tasks.reload }));
+    }
+
     /* 语音安装/导入进度：只在有活动任务且页面可见时轮询；无 setInterval。 */
     function useVoicePoll(active, reload) {
       const reloadRef = useRef(reload);
@@ -1593,20 +2368,23 @@ window.__ModuleLoader__.load({
       }, h('i'), label + time);
     }
 
+    const MEMORY_START_GUIDE = '请返回内核页，点击「启动内核」。启动成功后回到这里刷新。';
     function MemErrorBlock(props) {
       const phase = props.phase || 'failed';
       const e = props.error || {};
-      const title = phase === 'unavailable' ? '后端待接入'
+      const memoryStopped = e.code === 'memory.kernel.stopped';
+      const title = memoryStopped ? '记忆尚未启动' : phase === 'unavailable' ? '后端待接入'
+        : phase === 'warning' ? '索引已保存，仍有提示'
         : phase === 'unknown' ? '状态未知'
           : phase === 'empty' ? '没有数据' : '请求失败';
-      const cls = phase === 'unavailable' || phase === 'empty' ? 'off' : phase === 'unknown' ? 'unknown' : 'err';
+      const cls = phase === 'unavailable' || phase === 'empty' ? 'off' : memoryStopped || phase === 'unknown' || phase === 'warning' ? 'unknown' : 'err';
       return h('div', { className: 'sc-mem-state ' + cls + (props.compact ? ' compact' : '') },
         h('div', { className: 'ttl' }, title),
         h('div', { className: 'msg' }, e.message || (phase === 'empty' ? '接口成功，但没返回数据。' : '没有拿到错误详情')),
         h('div', { className: 'meta' },
           e.code ? h('code', null, e.code) : null,
-          e.hint ? h('span', null, e.hint) : null),
-        props.onRetry ? h('button', { className: 'sc-btn ghost', onClick: props.onRetry }, props.retryLabel || (phase === 'unavailable' ? '重试接入' : '重试')) : null);
+          memoryStopped || e.hint ? h('span', null, memoryStopped ? MEMORY_START_GUIDE : e.hint) : null),
+        props.onRetry ? h('button', { className: 'sc-btn ghost', onClick: props.onRetry }, memoryStopped ? '启动后刷新' : props.retryLabel || (phase === 'unavailable' ? '重试接入' : '重试')) : null);
     }
 
     function MemLoading(props) {
@@ -1630,17 +2408,19 @@ window.__ModuleLoader__.load({
         const total = Number(job.total) || 0;
         const done = Number(job.progress) || 0;
         // 后端 mem job 只在完成时把 progress 置 100；0 不能画成 0% 的“卡住”
-        const reported = total > 0 && done > 0;
+        const reported = total > 0;
         const pct = reported ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : null;
         return h('div', { className: 'sc-mem-job' },
-          h('div', { className: 'hd' }, h('b', null, label + ' · 运行中'), h('span', null, reported ? done + ' / ' + total : '进度未知（后端未上报）')),
+          h('div', { className: 'hd' }, h('b', null, label + ' · 运行中'), h('span', null, reported ? (job.kind === 'import' && ['extracting', 'verifying'].includes(job.stage) ? fmtBytes(done) + ' / ' + fmtBytes(total) : done + ' / ' + total) : '进度未知（后端未上报）')),
           h('div', { className: 'bar' }, h('i', { style: pct === null ? { width: '38%', animation: 'sc-job-slide 1.4s ease-in-out infinite alternate' } : { width: pct + '%' } })),
-          h('div', { className: 'ft' }, job.jobId ? h('code', null, String(job.jobId)) : '接口：GET /surfcore-api/memory/jobs/:id'));
+          h('div', { className: 'ft' }, (job.modelName ? job.modelName + ' · ' : '') + (({ preparing: '正在准备模型', encoding: '正在处理记忆', releasing: '正在释放临时模型', checking: '正在检查模型包', extracting: '正在解压模型包', verifying: '正在校验模型文件', registering: '正在登记模型' })[job.stage] || '正在处理') + '；切换页面不影响后台任务'));
       }
       if (state.phase === 'done') {
+        const warning = state.job && state.job.result && state.job.result.warning;
         return h('div', { className: 'sc-mem-job done' },
           h('div', { className: 'hd' }, h('b', null, label + ' · 完成'), h('span', null, fmtClock(state.at))),
-          h('div', { className: 'ft' }, '后端 /jobs/:id 返回 done；相关状态已重新读取'));
+          h('div', { className: 'ft' }, state.job?.kind === 'import' ? '模型已导入。原文件保留；当前选用模型和已有索引不变。' : '后台任务已完成。新记忆会自动继续建立索引。'),
+          warning ? h(MemErrorBlock, { phase: 'warning', error: warning, compact: true }) : null);
       }
       const phase = state.phase === 'unavailable' ? 'unavailable' : state.phase === 'unknown' ? 'unknown' : 'failed';
       return h(MemErrorBlock, { phase, error: state.error, compact: true, retryLabel: '刷新状态', onRetry: props.onRetry });
@@ -1648,99 +2428,20 @@ window.__ModuleLoader__.load({
 
     /* ── 使用说明：向量记忆 / 叙事记忆 ─────────────────────────────── */
     function MemoryGuidePage(props) {
+      const reportVisible = props.onGuideVisible;
+      useEffect(() => {
+        if (!reportVisible) return;
+        reportVisible(true);
+        return () => reportVisible(false);
+      }, [reportVisible]);
       const onBack = typeof props.onBack === 'function' ? props.onBack : () => {};
-      const [tab, setTab] = useState('vector');
-      const red = { color: '#ff6b6b', fontWeight: 700, lineHeight: 1.8 };
-      const redBox = {
-        color: '#ff6b6b',
-        fontWeight: 700,
-        lineHeight: 1.8,
-        padding: '10px 12px',
-        border: '1px solid rgba(255,107,107,.7)',
-        borderRadius: 8,
-        background: 'rgba(255,107,107,.08)',
-        marginTop: 10,
-      };
-      return h('div', {
-        className: 'sc-page sc-guide',
-        onContextMenu: (e) => { e.stopPropagation(); onBack(); },
-      },
-        h('div', { className: 'top' },
-          h('h2', null, '使用说明'),
-          h('span', { className: 'en' }, 'GUIDE'),
-          h('span', { className: 'sc-badge' }, tab === 'vector' ? '向量记忆' : '叙事记忆')),
-        h('div', { className: 'note' }, '先看向量记忆；叙事记忆只保留到 1.0.0，之后下线。'),
-        h('div', { className: 'sc-mem-tabs' },
-          h('button', { className: 'sc-mem-tab' + (tab === 'vector' ? ' on' : ''), onClick: () => setTab('vector') }, '向量记忆'),
-          h('button', { className: 'sc-mem-tab' + (tab === 'narrative' ? ' on' : ''), onClick: () => setTab('narrative') }, '叙事记忆')),
-
-        tab === 'vector' ? h('div', null,
-          h('div', { className: 'sc-mem-card' },
-            h('h4', null, '向量记忆是什么'),
-            h('div', { style: { lineHeight: 1.8, fontSize: 12 } },
-              h('p', null, '把每条记忆按“意思”存成一组语义坐标。以后用一句话去找，不要求关键词和原文完全一样。'),
-              h('p', null, '它和叙事记忆同时保存、互不冲突；切换「记忆读取方式」只改读取/注入，不会停止任何一边的存储。')),
-            h('h4', { style: { marginTop: 14 } }, '为什么推荐向量记忆'),
-            h('ul', { style: { margin: '4px 0 0 18px', lineHeight: 1.8, fontSize: 12 } },
-              h('li', null, '记忆多、时间久也能按语义捞出细节，不靠关键词硬碰。'),
-              h('li', null, '“我记得你说过类似的话”这类模糊回忆，向量明显更强。'),
-              h('li', null, '叙事记忆是整理好的日记摘要，稳定好读，但召回能力远远不如向量记忆。')),
-            h('h4', { style: { marginTop: 14 } }, '怎么开始'),
-            h('ol', { style: { margin: '4px 0 0 18px', lineHeight: 1.8, fontSize: 12 } },
-              h('li', null, '到下面「Embedding 功能」配置本地模型或云端服务商。'),
-              h('li', null, '本地模型一定先导入 runtime，再导入模型；没有 runtime，模型包导入了也不会工作。'),
-              h('li', null, '等状态显示已索引；新记忆会先标“待编码”，后台自动补，不用手点。'),
-              h('li', null, '把顶部「记忆读取方式」切到「向量记忆」。')),
-            h('div', { style: redBox }, '【必看安装顺序】本地模型：先导入 runtime，再导入模型。否则模型无法加载。'),
-            h('h4', { style: { marginTop: 14 } }, '「立即整理」和「重建索引」'),
-            h('div', { style: { lineHeight: 1.8, fontSize: 12 } },
-              h('p', null, '「立即整理」只编码还没索引的新记忆，便宜、日常用这个。'),
-              h('p', null, '「重建索引」把当前模型下全部记忆重算一遍，很慢；只在换模型、索引损坏或索引丢失时用。'),
-              h('p', null, '每个模型有自己的一套索引；「为多个模型重建索引」只在确实需要多个模型时点。')),
-            h('h4', { style: { marginTop: 14 } }, '注意'),
-            h('ul', { style: { margin: '4px 0 0 18px', lineHeight: 1.8, fontSize: 12 } },
-              h('li', null, '相似不等于事实，命中后仍要判断。'),
-              h('li', null, '敏感记录不会显示，也不会被注入。'),
-              h('li', null, '没有索引就只能看条数，不能找相似旧事。'))),
-
-          h('div', { className: 'sc-mem-card' },
-            h('h4', null, '云端服务商怎么选（旧版说明）'),
-            h('div', { style: { lineHeight: 1.8, fontSize: 12 } },
-              h('p', null, '云端适合不想在本机跑模型的人；需要支持 embeddings 的服务商账号和 API Key，按量计费，记忆正文会发给服务商。'),
-              h('ul', { style: { margin: '4px 0 0 18px' } },
-                h('li', null, '硅基流动：最省事、不需要梯子。'),
-                h('li', null, '智谱：便宜稳定。'),
-                h('li', null, '阿里云百炼：大厂、有免费额度。'),
-                h('li', null, 'OpenAI：需要梯子和海外支付，普通用户不优先。')),
-              h('p', { className: 'hint' }, 'Key 通常只显示一次；创建后立刻粘贴到「云端模型」并保存，关掉控制台就看不到了。')))) :
-
-          h('div', null,
-            h('div', { className: 'sc-mem-card' },
-              h('h4', null, '叙事记忆是什么'),
-              h('div', { style: { lineHeight: 1.8, fontSize: 12 } },
-                h('p', null, '两套卡：衰减卡（会忘、会模糊）+ 全量卡（只追加、不遗忘）。'),
-                h('p', null, '它像整理好的日记摘要：稳定、好读，适合看最近发生了什么、关系怎么变。'))),
-            h('div', { style: redBox },
-              h('div', null, '⚠ 性能警告'),
-              h('div', { style: { fontWeight: 400, marginTop: 4 } },
-                '叙事记忆的召回能力远远不如向量记忆，只适合少量、近期、关键词明确的回忆。'),
-              h('div', { style: { fontWeight: 400, marginTop: 6 } },
-                '强烈建议现在就把「记忆读取方式」切到「向量记忆」，不要等下线前才迁。')),
-            h('div', { className: 'sc-mem-card' },
-              h('h4', null, '下线时间'),
-              h('div', { style: redBox },
-                '叙事记忆将在 SurfCore 1.0.0 版本正式下线。',
-                h('div', { style: { fontWeight: 400, marginTop: 4 } },
-                  '1.0.0 之后不再作为读取路径；现在切换不影响已有数据，叙事卡仍会继续写入到下线前。')),
-              h('h4', { style: { marginTop: 14 } }, '现在要做什么'),
-              h('ol', { style: { margin: '4px 0 0 18px', lineHeight: 1.8, fontSize: 12 } },
-                h('li', null, '先确认向量记忆已配置、已建索引。'),
-                h('li', null, '把「记忆读取方式」切到向量记忆。'),
-                h('li', null, '观察一段时间；需要回退时再切回叙事记忆。'),
-                h('li', null, '1.0.0 前完成迁移，不要把叙事记忆当长期方案。')),
-              h('p', { className: 'hint' }, '切换只影响读取/注入，不会删除叙事卡，也不会停止向量写入。'))),
-
-        h('button', { className: 'sc-backlink', onClick: onBack }, '← 返回记忆'));
+      return h('div', {className:'sc-page sc-guide',onContextMenu:e=>{e.preventDefault();e.stopPropagation();onBack();}},
+        h('h2',null,'向量记忆使用说明'),
+        h(ModelResourceEntry),
+        h('p',null,'普通记忆保存原件和分析，世界观保存从中学到的规律。不同平台使用同一人格的记忆。'),
+        h('p',null,'每条记忆带来源平台、公开或私聊场合以及模块补充的标签。召回会核对当前受众，规律沿用所有来源的可见范围。'),
+        h('p',null,'到向量记忆的总配置选择嵌入模型并建立索引。索引状态显示已编码和待编码数量。'),
+        h('button',{className:'sc-backlink',onClick:onBack},'← 返回记忆'));
     }
 
     /* ── 来源标签（UI 翻译 sourceId；颜色/符号都来自 source.js 映射） ── */
@@ -1776,37 +2477,12 @@ window.__ModuleLoader__.load({
           label ? h('span', null, label) : null));
     }
 
-    /* ── 构建快照参考（只在接口不可用时出现，明确标注非实时） ───────── */
+    /* ── 记忆接口不可用时只给重试入口；用户数据不随静态 UI 打包 ─── */
     function MemorySnapshotNote(props) {
-      const M = props.M;
-      const [open, setOpen] = useState(false);
-      if (!M) return null;
-      const built = M.builtAt ? String(M.builtAt).replace('T', ' ').slice(0, 16) : '构建时';
-      const records = Array.isArray(M.records) ? M.records.slice(-8).reverse() : [];
       return h('div', { className: 'sc-mem-snapshot' },
-        h('div', { className: 'hd' },
-          h('b', null, '构建时快照 · 非实时'),
-          h('span', null, '快照 ' + built),
-          h('button', { className: 'sc-btn ghost', onClick: () => setOpen(!open) }, open ? '收起' : '查看快照'),
+        h('div', { className: 'hd' }, h('b', null, '记忆状态暂时读不到'),
           props.onRetry ? h('button', { className: 'sc-btn ghost', onClick: props.onRetry }, '重试接口') : null),
-        h('div', { className: 'hint' }, '只在接口没接上时出现：这是构建那一刻的状态，不能当实时数据，也不能据此点任何写按钮。'),
-        open ? h('div', null,
-          h('div', { className: 'sc-mem-status' },
-            h('div', null, h('b', null, String((M.stats && M.stats.decay) || 0)), h('span', null, '衰减记录')),
-            h('div', null, h('b', null, String((M.stats && M.stats.full) || 0)), h('span', null, '全量记录')),
-            h('div', null, h('b', null, String((M.vector && M.vector.indexed) || 0)), h('span', null, '已索引')),
-            h('div', null, h('b', null, String((M.vector && M.vector.pending) || 0)), h('span', null, '待编码')),
-            h('div', null, h('b', null, String((M.vector && M.vector.failed) || 0)), h('span', null, '失败'))),
-          h('div', { className: 'hint' }, '读取方式 ' + (M.mode === 'vector' ? '向量' : '叙事') + ' · 索引 ' + ((M.vector && M.vector.modelSpace) || (M.config && M.config.modelSpace) || 'default')),
-          records.length
-            ? h('div', { className: 'sc-mem-list' }, records.map((r, i) => h(MemRecordRow, {
-              key: 'snap-' + i,
-              record: r,
-              label: '快照行',
-            })))
-            : h('div', { className: 'sc-mem-empty' }, '快照里没有记录。'))
-          : null,
-      );
+        h('div', { className: 'hint' }, '为保护隐私，插件文件不会内嵌记忆正文；确认后端已启动，再重试读取。'));
     }
 
     /* ── 读取方式弹窗：只改读取，两套都存储 ─────────────────────────── */
@@ -1843,8 +2519,7 @@ window.__ModuleLoader__.load({
       },
         h('div', { className: 'sc-modal', onClick: (e) => e.stopPropagation() },
           h('h3', null, '记忆读取方式'),
-          h('div', { className: 'sub' }, '两套记忆都继续写入；切换只影响当前人格读取哪一套。当前：' + memModeLabel(current)),
-          opt('narrative', '叙事记忆（衰减卡 + 全量卡）', '稳定、好读；适合最近发生了什么、关系怎么变。'),
+          h('div', { className: 'sub' }, '当前人格使用：' + memModeLabel(current)),
           opt('vector', '向量记忆（按当前消息检索）', '按意思翻旧账；需要 embedding 服务与索引。'),
           !controlAvailable ? h('div', { className: 'sc-mem-banner warn' }, '后端待补充：overview.controlAvailable=false，保存禁用。')
             : (!allowed ? h('div', { className: 'sc-mem-banner warn' }, '后端未开启「记忆读取方式」动作（capabilities.mode=false），保存禁用。') : null),
@@ -1866,10 +2541,11 @@ window.__ModuleLoader__.load({
         const timer = setTimeout(() => setApplied(query.trim()), 320);
         return () => clearTimeout(timer);
       }, [query]);
-      const list = useMemoryLoad((signal) => api.narrative({
+      const list = useMemoryLoad((signal, cursor) => api.narrative({
         tab: sub,
         q: sub === 'full' ? applied : '',
         limit: 50,
+        cursor,
       }, signal), [sub, applied]);
       const items = (list.data && Array.isArray(list.data.items)) ? list.data.items : [];
       const nextCursor = list.data && list.data.nextCursor ? String(list.data.nextCursor) : '';
@@ -1883,7 +2559,7 @@ window.__ModuleLoader__.load({
           h('button', { className: 'sc-mem-sub' + (sub === 'decay' ? ' on' : ''), onClick: () => setSub('decay') }, '衰减记忆卡'),
           h('button', { className: 'sc-mem-sub' + (sub === 'full' ? ' on' : ''), onClick: () => setSub('full') }, '全量记忆卡')),
         h('div', { className: 'sc-mem-toolbar' },
-          h('span', { className: 'sc-mem-count' }, total != null ? '后端统计 ' + total + ' 条' : '已载入 ' + items.length + ' 条'),
+          h('span', { className: 'sc-mem-count' }, total != null ? (sub === 'full' && stats.fullCountExact === false ? '尾部至少 ' : '后端统计 ') + total + ' 条' : '已载入 ' + items.length + ' 条'),
           h('span', { className: 'sc-spacer' }),
           h(MemSource, { phase: list.phase, at: list.at, note: 'GET /surfcore-api/memory/narrative' }),
           h('button', { className: 'sc-btn ghost', onClick: list.reload, disabled: list.phase === 'loading' || list.phase === 'loading-more' }, '刷新')),
@@ -1896,11 +2572,12 @@ window.__ModuleLoader__.load({
           h('div', { className: 'hint' }, sub === 'decay'
             ? '衰减卡会随时间和容量变模糊；这里只显示后端返回的当前状态。'
             : '全量卡是只读档案，不参与日常提示词；关键词过滤在后端做。'),
+          list.data && list.data.skipped > 0 ? h('div', { className: 'sc-mem-banner warn' }, '本次读取跳过 ' + list.data.skipped + ' 条格式损坏的档案行；原文件保留，请检查档案备份。') : null,
           !hasData && (list.phase === 'loading' || list.phase === 'loading-more') ? h(MemLoading, { label: '正在读取记忆卡…' }) : null,
           !hasData && isErr ? h(MemErrorBlock, { phase: list.phase, error: list.error, onRetry: list.reload }) : null,
           !hasData && list.phase === 'empty' ? h(MemEmpty, null, sub === 'decay' ? '还没有衰减记忆。' : (applied ? '没有匹配的全量记忆。' : '全量卡里还没有记录。')) : null,
           hasData && isErr ? h(MemErrorBlock, { phase: list.phase, error: list.error, compact: true, onRetry: list.reload }) : null,
-          hasData && !items.length && !isErr ? h(MemEmpty, null, sub === 'decay' ? '还没有衰减记忆。' : (applied ? '没有匹配的全量记忆。' : '全量卡里还没有记录。')) : null,
+          hasData && !items.length && !isErr ? h(MemEmpty, null, nextCursor ? '本段没有匹配记录，可继续加载更早的档案。' : sub === 'decay' ? '还没有衰减记忆。' : (applied ? '没有匹配的全量记忆。' : '全量卡里还没有记录。')) : null,
           items.length ? h('div', { className: 'sc-mem-list' }, items.map(row)) : null,
           nextCursor ? h('button', {
             className: 'sc-btn ghost',
@@ -1920,7 +2597,7 @@ window.__ModuleLoader__.load({
       const disabledReason = String(props.disabledReason || '');
       const [query, setQuery] = useState('');
       const [applied, setApplied] = useState('');
-      const list = useMemoryLoad((signal) => api.library({ q: applied, limit: 20 }, signal), [applied, enabled], { enabled });
+      const list = useMemoryLoad((signal, cursor) => api.library({ q: applied, limit: 20, cursor }, signal), [applied, enabled], { enabled });
       const items = (list.data && Array.isArray(list.data.items)) ? list.data.items : [];
       const nextCursor = list.data && list.data.nextCursor ? String(list.data.nextCursor) : '';
       const hasData = !!list.data;
@@ -1941,7 +2618,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'sc-spacer' }),
           h('button', { className: 'sc-btn ghost', onClick: list.reload, disabled: !enabled || list.phase === 'loading' }, '刷新')),
         h('div', { className: 'sc-mem-field', style: { maxWidth: 540 } },
-          h('label', null, '按意思找记忆（q 交给后端做语义检索；清空 = 最近记录）'),
+          h('label', null, '搜索记忆（已编码记录按意思匹配，未编码记录按关键词匹配；清空查看最近记录）'),
           h('div', { className: 'sc-mem-inline' },
             h('input', {
               value: query,
@@ -1955,7 +2632,11 @@ window.__ModuleLoader__.load({
         !enabled ? h('div', { className: 'sc-mem-banner warn' }, disabledReason || '记录检索当前不可用。') : null,
         h('div', { className: 'sc-mem-card' },
           h('h4', null, applied ? ('记录检索 · 搜索「' + applied + '」') : '记录检索 · 最近记录'),
-          h('div', { className: 'hint' }, 'owner/admin 视图；敏感记录由后端过滤；语义搜索依赖向量索引/服务商，失败会显示 code/hint。'),
+          h('div', { className: 'hint' }, '管理视图；敏感记录由后端过滤。搜索需要当前模型可用，失败时可按提示重试。'),
+          h('div', { className: 'sc-mem-note' },
+            (list.phase === 'ready' || list.phase === 'empty') && list.data
+              ? ({ recent: '最近记录', semantic: '语义检索', keyword: '关键词匹配', mixed: '混合检索：已编码记录按意思匹配，其余记录按关键词匹配' }[list.data.retrieval] || '检索方式待确认')
+              : '检索方式待确认'),
           !hasData && (list.phase === 'loading' || list.phase === 'loading-more') ? h(MemLoading, { label: '正在读取记录…' }) : null,
           !hasData && isErr ? h(MemErrorBlock, { phase: list.phase, error: list.error, onRetry: list.reload }) : null,
           !hasData && list.phase === 'empty' ? h(MemEmpty, null, applied ? '没有匹配的记忆。' : '向量记忆里还没有记录。') : null,
@@ -1992,11 +2673,11 @@ window.__ModuleLoader__.load({
         const canvas = canvasRef.current;
         const wrap = wrapRef.current;
         if (!canvas || !wrap) return;
-        const rect = wrap.getBoundingClientRect();
+        const rect = frameBox(wrap);
         const w = Math.max(1, Math.floor(rect.width));
         const h = Math.max(1, Math.floor(rect.height));
         if (w < 2 || h < 2) return;
-        const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+        const dpr = Math.min(2, ((typeof window !== 'undefined' && window.devicePixelRatio) || 1) * rect.zoom);
         if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
           canvas.width = Math.floor(w * dpr);
           canvas.height = Math.floor(h * dpr);
@@ -2073,16 +2754,16 @@ window.__ModuleLoader__.load({
       useEffect(() => { drawRef.current(); }, [result, hover, picked]);
       useEffect(() => {
         const onResize = () => drawRef.current();
-        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('resize', onResize);
         let observer = null;
         try {
           if (typeof ResizeObserver === 'function' && wrapRef.current) {
             observer = new ResizeObserver(onResize);
             observer.observe(wrapRef.current);
+            const slot = wrapRef.current.closest('.sc-frame-slot');
+            if (slot) observer.observe(slot);
           }
         } catch (error) { /* 忽略 */ }
         return () => {
-          if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('resize', onResize);
           if (observer) observer.disconnect();
         };
       }, []);
@@ -2101,9 +2782,9 @@ window.__ModuleLoader__.load({
       const pointAt = (event) => {
         const wrap = wrapRef.current;
         if (!wrap) return null;
-        const rect = wrap.getBoundingClientRect();
-        const x = event.clientX - rect.left;
-        const y = event.clientY - rect.top;
+        const rect = frameBox(wrap);
+        const x = (event.clientX - rect.left) / rect.zoom;
+        const y = (event.clientY - rect.top) / rect.zoom;
         let best = null;
         for (const item of layoutRef.current) {
           const distance = Math.hypot(item.sx - x, item.sy - y);
@@ -2114,7 +2795,7 @@ window.__ModuleLoader__.load({
       const onPointerDown = (event) => {
         const cam = camRef.current;
         setHover(null);
-        dragRef.current = { x: event.clientX, y: event.clientY, yaw: cam.yaw, pitch: cam.pitch, moved: false };
+        dragRef.current = { x: event.clientX, y: event.clientY, yaw: cam.yaw, pitch: cam.pitch, moved: false, zoom: wrapRef.current ? frameBox(wrapRef.current).zoom : 1 };
         try { event.currentTarget.setPointerCapture(event.pointerId); } catch (error) { /* 忽略 */ }
       };
       const onPointerMove = (event) => {
@@ -2123,8 +2804,9 @@ window.__ModuleLoader__.load({
           const dx = event.clientX - drag.x;
           const dy = event.clientY - drag.y;
           if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
-          camRef.current.yaw = drag.yaw + dx * 0.008;
-          camRef.current.pitch = memClamp(drag.pitch - dy * 0.008, -1.2, 1.2);
+          /* 拖动的距离按排版尺寸算：界面整体缩放以后，拖过同样一段画面，转过的角度不变 */
+          camRef.current.yaw = drag.yaw + dx / drag.zoom * 0.008;
+          camRef.current.pitch = memClamp(drag.pitch - dy / drag.zoom * 0.008, -1.2, 1.2);
           drawRef.current();
           return;
         }
@@ -2156,7 +2838,7 @@ window.__ModuleLoader__.load({
             ref: canvasRef,
             className: 'sc-space-canvas',
             role: 'img',
-            'aria-label': '记忆空间三维投影；拖拽旋转，滚轮缩放',
+            'aria-label': (props.rules ? '世界观空间' : '记忆空间') + '三维投影；拖拽旋转，滚轮缩放',
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -2164,19 +2846,20 @@ window.__ModuleLoader__.load({
             onPointerLeave,
           }),
           hover ? h('div', { className: 'sc-space-tip', style: { left: hover.sx, top: hover.sy } },
-            h('b', null, fmtMemAt(hover.point.at)),
-            h(MemSourceTag, { raw: hover.point.sourceId || hover.point.platform || hover.point.channel }),
+            h('b', null, props.rules ? '世界规律' : fmtMemAt(hover.point.at)),
+            !props.rules && h(MemSourceTag, { raw: hover.point.sourceId || hover.point.platform || hover.point.channel }),
             h('div', null, String(hover.point.text || '').slice(0, 80))) : null),
         h('div', { className: 'sc-space-legend' },
-          h('span', null, '颜色/大小 = 重要度（青→琥珀）'),
+          !props.rules && h('span', null, '颜色/大小 = 重要度（青→琥珀）'),
           h('span', null, '拖拽旋转 · 滚轮缩放 · 悬停摘要 · 点击详情')),
         selected ? h('div', { className: 'sc-space-detail' },
-          h('div', { className: 'hd' },
+          props.rules ? h('div', {className:'hd'}, '世界规律') : h('div', { className: 'hd' },
             h('b', null, fmtMemAt(selected.at)),
             h(MemSourceTag, { raw: selected.sourceId || selected.platform || selected.channel }),
             selected.scene ? h(MemPill, { tone: 'off' }, String(selected.scene)) : null,
             h('span', null, '重要度 ' + String(selected.importance || 0))),
           h('div', { className: 'txt' }, selected.text || '（空文本）'),
+          props.rules && h('p',null,'适用条件 · '+selected.适用条件+'　已知反例 · '+selected.已知反例),
           h('div', { className: 'meta' }, '投影坐标 x ' + Number(selected.x || 0).toFixed(2)
             + ' / y ' + Number(selected.y || 0).toFixed(2)
             + ' / z ' + Number(selected.z || 0).toFixed(2))) : null);
@@ -2192,12 +2875,7 @@ window.__ModuleLoader__.load({
       const modelsRes = props.modelsRes || { phase: 'idle', data: null, error: null, at: 0, reload: () => {} };
       const spaces = (statusRes.data && statusRes.data.spaces) ? statusRes.data.spaces : {};
       const models = modelsRes.data || null;
-      const findModel = (space) => {
-        const local = models && Array.isArray(models.local) ? models.local.find((m) => m && m.modelSpace === space) : null;
-        if (local) return local;
-        if (models && Array.isArray(models.providers)) return models.providers.find((m) => m && m.modelSpace === space) || null;
-        return null;
-      };
+      const findModel = (space) => memoryModelPresentation(models, space).model;
       const options = Object.keys(spaces)
         .filter((space) => Number(spaces[space] && spaces[space].indexed) > 0)
         .sort()
@@ -2221,7 +2899,7 @@ window.__ModuleLoader__.load({
         ? '后端待接入：/overview 没读到，投影不可用。'
         : (!can('projection') ? '后端未开启投影（capabilities.projection=false）。' : '');
       const plainNote = h('div', { className: 'sc-space-plain' },
-        h('span', null, h('b', null, '怎么画的'), '挑 3 个最能拉开差距的方向，把高维压成 3 维。'),
+        h('span', null, h('b', null, '怎么画的'), '近似找出 3 个最能拉开差距的方向，把高维压成 3 维。'),
         h('span', null, h('b', null, '能干什么'), '只读观赏，像看星图；转一转、点一点，改不了任何东西。'));
       const load = () => {
         if (!enabled || !selected) return;
@@ -2258,8 +2936,8 @@ window.__ModuleLoader__.load({
           },
             h('option', { value: '' }, '选择模型空间'),
             options.map((item) => h('option', { key: item.space, value: item.space },
-              item.space + (item.dim ? ' · ' + item.dim + ' 维' : '') + ' · ' + item.indexed + ' 条'))),
-          h('button', { className: 'sc-btn', disabled: !enabled || !selected, onClick: load }, result.phase === 'loading' ? '计算中…' : '查看空间'),
+              memoryModelPresentation(models, item.space).name + (item.dim ? ' · ' + item.dim + ' 维' : '') + ' · ' + item.indexed + ' 条'))),
+          h('button', { className: 'sc-btn', disabled: !enabled || !selected || result.phase === 'loading', onClick: load }, result.phase === 'loading' ? '计算中…' : '查看空间'),
           target ? h('button', { className: 'sc-btn ghost', onClick: close }, '关闭空间') : null)
           : h('div', { className: 'sc-mem-empty' }, '还没有已建索引的模型空间。先到「总配置」重建/编码一个模型索引。'),
         !target ? h('div', { className: 'sc-space-idle' }, '选好模型后点「查看空间」；这一步才会请求投影。') : null,
@@ -2272,7 +2950,7 @@ window.__ModuleLoader__.load({
         target && view && !result.error ? h('div', null,
           h('div', { className: 'sc-space-meta' },
             h(MemPill, { tone: 'off' }, '只读'),
-            h('span', null, String(info.modelSpace || target)),
+            h('span', { title: String(info.modelSpace || target) }, memoryModelPresentation(models, info.modelSpace || target).name),
             h('span', null, (info.dim || '?') + ' 维'),
             h('span', null, String(info.method || 'pca3').toUpperCase()),
             explained ? h('span', null, '解释方差 ' + explained) : null,
@@ -2289,6 +2967,48 @@ window.__ModuleLoader__.load({
     }
 
     /* ── 向量记忆：总配置 / 本地模型 / 服务商模型 / 记录检索 / 记忆空间 ─ */
+    /* 后端新 memory 宿主可能返回 {models:[]}；兼容旧契约 {local,providers,runtime}。
+       只做形状归一，不把空数组伪装成已安装模型。 */
+    function normalizeVectorModels(data) {
+      if (!data || typeof data !== 'object') return data;
+      if (Array.isArray(data.local) || Array.isArray(data.providers)) return data;
+      if (!Array.isArray(data.models)) return data;
+      const local = [];
+      const providers = [];
+      for (const item of data.models) {
+        if (!item || typeof item !== 'object') continue;
+        const kind = String(item.kind || item.type || '').toLowerCase();
+        if (kind === 'cloud' || kind === 'provider' || kind === 'remote') providers.push(item);
+        else local.push(item);
+      }
+      return Object.assign({}, data, { local, providers, runtime: data.runtime ?? null });
+    }
+
+    // UI 只翻译真实模型清单，不从索引名猜测模型身份或在线状态。
+    function memoryModelPresentation(data, space) {
+      const listing = normalizeVectorModels(data);
+      const local = listing && Array.isArray(listing.local) ? listing.local : [];
+      const providers = listing && Array.isArray(listing.providers) ? listing.providers : [];
+      const model = local.concat(providers).find((item) => item && item.modelSpace === space) || null;
+      if (!model) return {
+        model: null,
+        name: !listing ? '模型名称尚未读取' : space === 'default' ? '默认索引区（未绑定模型）' : '未找到对应模型',
+        kind: !listing ? '模型来源尚未读取' : space === 'default' ? '旧数据保留区，不是一个模型' : '先导入本地模型或保存服务商配置',
+        state: listing ? '模型未配置' : '模型状态尚未读取',
+      };
+      const isLocal = local.includes(model);
+      return {
+        model,
+        name: String(model.name || model.model || model.id || '未命名模型') + (model.name && model.model && model.name !== model.model ? ' · ' + model.model : ''),
+        kind: isLocal ? '本地模型' : '服务商模型',
+        state: isLocal
+          ? (model.status === 'running' ? '运行中' : model.status === 'installed' ? '已安装，尚未启动' : (MEM_MODEL_STATUS[model.status] || '状态未知'))
+          : (model.status === 'ready' ? '最近测试可用' : model.status === 'error' ? '最近测试失败' : '已配置，连通状态未知'),
+      };
+    }
+
+    /* __WORLDVIEW_PAGE__ */
+
     function VectorPane(props) {
       const api = props.api || memApi;
       const overview = props.overview || null;
@@ -2300,7 +3020,8 @@ window.__ModuleLoader__.load({
       const [sub, setSub] = useState('config');
       const status = useMemoryLoad((signal) => api.vectorStatus(signal), []);
       const models = useMemoryLoad((signal) => api.vectorModels(signal), []);
-      const job = useMemoryJob(activeJob ? activeJob.id : null, (phase) => {
+      const tasks = props.tasks || null;
+      const job = useMemoryJob(!tasks && activeJob ? activeJob.id : null, (phase) => {
         if (phase === 'done' || phase === 'failed') {
           status.reload();
           models.reload();
@@ -2312,16 +3033,22 @@ window.__ModuleLoader__.load({
         models.reload();
         if (onRefreshOverview) onRefreshOverview();
       };
+      const lastFinished = tasks?.items.find((item) => item.finishedAt)?.finishedAt || 0;
+      useEffect(() => { if (lastFinished) reload(); }, [lastFinished]);
       const startJob = (res, label) => {
         const data = (res && res.data) || {};
         if (data.jobId) {
           if (onActiveJob) onActiveJob({ id: data.jobId, label });
+          if (tasks) tasks.reload();
           return true;
         }
         return false;
       };
+      const modelsRes = models && models.data
+        ? Object.assign({}, models, { data: normalizeVectorModels(models.data) })
+        : models;
       const subtabs = [['config', '总配置'], ['local', '本地模型'], ['providers', '服务商模型'], ['library', '记录检索'], ['space', '记忆空间']];
-      const jobUnsettled = job.phase === 'running' || job.phase === 'unknown';
+      const jobUnsettled = tasks ? tasks.phase !== 'ready' || tasks.items.some((item) => item.state === 'running') : job.phase === 'running' || job.phase === 'unknown';
       const libraryEnabled = !!overview && can('library');
       const libraryReason = !overview
         ? '后端待接入：/overview 没读到，记录检索暂不可用。'
@@ -2332,22 +3059,22 @@ window.__ModuleLoader__.load({
           className: 'sc-mem-sub' + (sub === x[0] ? ' on' : ''),
           onClick: () => setSub(x[0]),
         }, x[1]))),
-        activeJob ? h(MemJobBar, { state: job, label: activeJob.label || '向量任务', onRetry: reload }) : null,
+        !tasks && activeJob ? h(MemJobBar, { state: job, label: activeJob.label || '向量任务', onRetry: reload }) : null,
         sub === 'config' ? h(VectorConfigTab, {
-          api, overview, controlAvailable, can, statusRes: status, modelsRes: models,
+          api, overview, controlAvailable, can, statusRes: status, modelsRes,
           reload, startJob, jobBusy: jobUnsettled,
         }) : null,
         sub === 'local' ? h(LocalModelsTab, {
-          api, modelsRes: models, controlAvailable, can, jobBusy: jobUnsettled, reload, startJob,
+          api, modelsRes, overview: props.overviewPhase === 'ready' ? overview : null, can, jobBusy: jobUnsettled, reload, startJob, jobs: tasks?.items ?? (job.job ? [job.job] : []), jobsPhase: tasks?.phase ?? job.phase, jobsAt: tasks?.at ?? job.at,
         }) : null,
         sub === 'providers' ? h(ProviderModelsTab, {
-          api, modelsRes: models, overview, controlAvailable, can, onChanged: reload,
+          api, modelsRes, overview, controlAvailable, can, onChanged: reload,
         }) : null,
         sub === 'library' ? h(LibraryPane, {
           api, can, enabled: libraryEnabled, disabledReason: libraryReason,
         }) : null,
         sub === 'space' ? h(MemorySpacePane, {
-          api, statusRes: status, modelsRes: models, overview, can,
+          api, statusRes: status, modelsRes, overview, can,
         }) : null);
     }
 
@@ -2361,7 +3088,8 @@ window.__ModuleLoader__.load({
       const reload = typeof props.reload === 'function' ? props.reload : () => {};
       const startJob = typeof props.startJob === 'function' ? props.startJob : () => false;
       const jobBusy = props.jobBusy === true;
-      const status = statusRes.data || (overview && overview.vector) || null;
+      const kernelStopped = overview?.kernelStarted === false || statusRes.error?.code === 'memory.kernel.stopped';
+      const status = kernelStopped ? null : statusRes.data || (overview && overview.vector) || null;
       const cfg = (overview && overview.config) || {};
       const currentSpace = (status && status.modelSpace) || cfg.modelSpace || 'default';
       const spaces = (status && status.spaces) || {};
@@ -2371,26 +3099,40 @@ window.__ModuleLoader__.load({
       const failed = Number(status && status.failed) || 0;
       const batchSize = Number(cfg.batchSize) || 8;
       const models = modelsRes.data || null;
+      const currentModel = memoryModelPresentation(models, currentSpace);
+      const modelSpaces = [...new Set(Object.keys(spaces).concat(
+        (models && Array.isArray(models.local) ? models.local : []).concat(models && Array.isArray(models.providers) ? models.providers : [])
+          .map((model) => model.modelSpace).filter(Boolean)))].filter((space) => memoryModelPresentation(models, space).model)
+          .sort((a, b) => a === currentSpace ? -1 : b === currentSpace ? 1 : a.localeCompare(b));
+      const unboundSpaces = models ? Object.keys(spaces).filter((space) => !memoryModelPresentation(models, space).model) : [];
       const runtimeInfo = models && models.runtime ? models.runtime : null;
       const runtimeStatus = runtimeInfo ? String(runtimeInfo.status || 'unknown') : null;
-      const statusFromOverview = !statusRes.data && !!(overview && overview.vector);
+      const statusFromOverview = !kernelStopped && !statusRes.data && !!(overview && overview.vector);
 
       const toggleAction = useMemoryAction();
       const maintainAction = useMemoryAction();
       const rebuildAction = useMemoryAction();
       const runtimeAction = useMemoryAction();
+      const detachAction = useMemoryAction();
       const importAction = useMemoryAction();
-      const [spaceDraft, setSpaceDraft] = useState('');
+      const pickPath = useModelPathPicker();
+      const importAlive = useRef(true);
+      useEffect(() => { importAlive.current = true; return () => { importAlive.current = false; }; }, []);
+      useEffect(() => { if (modelsRes.phase === 'ready' && modelsRes.at > importAction.at && importAction.phase === 'unknown') importAction.reset(); }, [modelsRes.at, modelsRes.phase]);
+      useEffect(() => { if (modelsRes.phase === 'ready' && modelsRes.at > detachAction.at && detachAction.phase === 'unknown') detachAction.reset(); }, [modelsRes.at, modelsRes.phase]);
       const [confirmSpaces, setConfirmSpaces] = useState([]);
+      const lastRebuildTargets = useRef([]);
       const [spaceError, setSpaceError] = useState('');
       const [pickedSpaces, setPickedSpaces] = useState([]);
       const [fileError, setFileError] = useState('');
       const runtimeFile = useRef(null);
-      const busy = jobBusy || toggleAction.busy || maintainAction.busy || rebuildAction.busy || runtimeAction.busy || importAction.busy;
+      const busy = jobBusy || toggleAction.busy || maintainAction.busy || rebuildAction.busy || runtimeAction.busy || importAction.busy || detachAction.busy || detachAction.phase === 'unknown';
       const canConfig = can('vectorConfig');
-      const canMaintain = can('maintain');
-      const canRebuild = can('rebuild');
-      const canImportRuntime = can('modelsImport');
+      const backgroundReady = overview?.capabilities?.backgroundIndexing === true;
+      const canMaintain = can('maintain') && backgroundReady;
+      const canRebuild = can('rebuild') && backgroundReady;
+      const directoryImport = !!(models && Array.isArray(models.importFormats) && models.importFormats.indexOf('directory') >= 0);
+      const canImportRuntime = can('modelsImport') && (!directoryImport || models.runtimeImport === true);
       const canRuntime = can('runtime');
 
       const saveEnabled = (next) => {
@@ -2403,10 +3145,10 @@ window.__ModuleLoader__.load({
         })).then((res) => { if (res && res.ok) reload(); });
       };
       const runMaintain = () => {
-        if (!canMaintain || busy) return;
-        maintainAction.run('编码待处理', () => api.maintain(batchSize)).then((res) => {
+        if (!canMaintain || busy || !status || !currentModel.model || cfg.enabled === false || modelsRes.error) return;
+        maintainAction.run('建立全部索引', () => api.maintain(batchSize)).then((res) => {
           if (!res || !res.ok) return;
-          if (!startJob(res, '编码待处理')) reload();
+          if (!startJob(res, '建立全部索引')) reload();
         });
       };
       const askRebuild = (input) => {
@@ -2414,7 +3156,11 @@ window.__ModuleLoader__.load({
           .map((item) => String(item || '').trim())
           .filter(Boolean);
         const targets = [...new Set(list)];
-        if (!targets.length) { setSpaceError('先填/选一个 modelSpace 再重建。'); return; }
+        if (!targets.length) { setSpaceError('先选择已配置的模型。'); return; }
+        if (targets.some((space) => {
+          const info = memoryModelPresentation(models, space);
+          return !info.model;
+        })) { setSpaceError('所选模型中有尚未配置的模型，请先配置后再建立索引。'); return; }
         setSpaceError('');
         setConfirmSpaces(targets);
       };
@@ -2424,9 +3170,10 @@ window.__ModuleLoader__.load({
       const doRebuild = () => {
         const targets = confirmSpaces.slice();
         if (!targets.length || !canRebuild || busy) return;
+        lastRebuildTargets.current = targets;
         setConfirmSpaces([]);
         setPickedSpaces([]);
-        const label = targets.length === 1 ? ('重建 ' + targets[0]) : ('重建 ' + targets.length + ' 个索引');
+        const label = targets.length === 1 ? ('建立索引 · ' + memoryModelPresentation(models, targets[0]).name) : ('建立 ' + targets.length + ' 个模型的索引');
         rebuildAction.run(label, () => api.rebuild(targets)).then((res) => {
           if (!res || !res.ok) return;
           if (!startJob(res, label)) reload();
@@ -2441,6 +3188,21 @@ window.__ModuleLoader__.load({
           if (!startJob(res, '导入运行时')) modelsRes.reload();
         });
       };
+      const pickRuntimeDirectory = () => importAction.run('关联运行时目录', async () => {
+        const chosen = await pickPath({ mode: 'dir', title: '选择已解压的嵌入运行时目录' });
+        if (!importAlive.current || chosen?.cancelled) return { ok: false, aborted: true };
+        if (!chosen.ok) return chosen;
+        return api.importDirectory(chosen.path, 'runtime');
+      }).then((res) => { if (res && res.ok && !startJob(res, '关联运行时目录')) modelsRes.reload(); });
+      const pickRuntimeArchive = () => importAction.run('导入运行时ZIP', async () => {
+        const chosen = await pickPath({ mode: 'file', title: '选择嵌入运行时ZIP模型包' });
+        if (!importAlive.current || chosen?.cancelled) return { ok: false, aborted: true };
+        if (!chosen.ok) return chosen;
+        return api.importArchive(chosen.path, 'runtime');
+      }).then((res) => { if (importAlive.current && res?.ok && !startJob(res, '导入运行时ZIP')) modelsRes.reload(); });
+      const detachRuntime = () => detachAction.run('解除运行时关联', () => api.detachModel({ kind: 'runtime' })).then((res) => {
+        if (res?.ok) reload();
+      });
       const toggleRuntime = () => {
         if (!canRuntime || busy || !runtimeStatus || runtimeStatus === 'not-installed') return;
         const next = runtimeStatus !== 'running';
@@ -2463,32 +3225,41 @@ window.__ModuleLoader__.load({
       return h('div', null,
         h('div', { className: 'sc-mem-card' },
           h('div', { className: 'sc-mem-card-hd' },
-            h('h4', null, '向量状态'),
-            h(MemSource, { phase: statusRes.phase, at: statusRes.at, note: 'GET /surfcore-api/memory/vector/status' }),
+            h('h4', null, '当前使用的记忆模型'),
+            kernelStopped ? h('span', { className: 'sc-mem-note' }, '记忆未启动')
+              : h(MemSource, { phase: statusRes.phase, at: statusRes.at, note: 'GET /surfcore-api/memory/vector/status' }),
             h('span', { className: 'sc-spacer' }),
             h('button', { className: 'sc-btn ghost', onClick: reload, disabled: statusRes.phase === 'loading' }, '刷新')),
           statusRes.phase === 'loading' && !status ? h(MemLoading, { label: '正在读取向量状态…' }) : null,
           statusRes.phase !== 'loading' && !status ? h(MemErrorBlock, { phase: statusRes.phase, error: statusRes.error, onRetry: statusRes.reload }) : null,
+          kernelStopped ? h('div', { className: 'sc-mem-note' }, '内核尚未启动，记录数量和索引状态尚未读取；这里不表示记忆为 0 条。') : null,
           statusFromOverview ? h('div', { className: 'sc-mem-note' }, '/vector/status 没读到，下面数字回退自 /overview.vector。') : null,
+          h('div', { className: 'sc-mem-row' }, h('div', null,
+            h('div', { className: 'k sc-current-model' }, currentModel.name),
+            h('div', { className: 'hint' }, currentModel.kind + ' · ' + (modelsRes.error ? '状态未知（上次：' + currentModel.state + '）' : currentModel.state)),
+            overview?.mode === 'narrative' ? h('div', { className: 'hint' }, '当前读取方式是叙事记忆；这里显示的是为向量记忆选定的模型。') : null,
+            h('div', { className: 'hint' }, '选中模型只决定使用谁；是否能按意思找到记忆，还要看下面的索引进度。'))),
+          modelsRes.error ? h(MemErrorBlock, { phase: modelsRes.phase, error: modelsRes.error, compact: true, onRetry: modelsRes.reload }) : null,
           status ? h('div', null,
             h('div', { className: 'sc-mem-status' },
-              h('div', null, h('b', null, String(records)), h('span', null, '向量记录')),
-              h('div', null, h('b', null, String(indexed)), h('span', null, '已索引')),
-              h('div', null, h('b', null, String(pending)), h('span', null, '待编码')),
+              h('div', null, h('b', null, String(records)), h('span', null, '记忆总数')),
+              h('div', null, h('b', null, String(indexed)), h('span', null, '已建立索引')),
+              h('div', null, h('b', null, String(pending)), h('span', null, '还需建立索引')),
               h('div', null, h('b', null, String(failed)), h('span', null, '失败'))),
-            h('div', { className: 'hint' }, '当前索引：' + currentSpace + ' · ' + (cfg.enabled === false ? '向量存储已关闭' : '向量存储开启')),
+            h('div', { className: 'hint' }, (indexed === 0 ? '尚未建立可用索引' : pending || failed ? '索引尚未全部完成' : '当前模型的索引已完成') + ' · ' + (cfg.enabled === false ? '向量存储已关闭' : '向量存储开启')),
+            h('details', { className: 'sc-mem-note' }, h('summary', null, '查看索引标识'), currentSpace),
             records === 0 && Object.keys(spaces).length
               ? h('div', { className: 'sc-mem-note' }, '记录源当前为 0 条，下面是历史索引统计（索引里有旧数据，不代表记录源有这些条）；先恢复/生成记录再编码。')
               : null,
             statusRes.phase === 'failed' || statusRes.phase === 'unknown' ? h(MemErrorBlock, { phase: statusRes.phase, error: statusRes.error, compact: true, onRetry: statusRes.reload }) : null) : null,
-          h('div', { className: 'sc-mem-note' }, '接口：GET /vector/status · 只读；写动作在下面两张卡。')),
+          h('div', { className: 'sc-mem-note' }, '建立索引：让模型把记忆转换成可按意思搜索的资料。原始记忆仍保留，每个模型有自己的一套索引。')),
 
         h('div', { className: 'sc-mem-card' },
-          h('h4', null, '总配置 · 启停与编码'),
+          h('h4', null, '为当前模型建立索引'),
           h('div', { className: 'sc-mem-row' },
             h('div', null,
               h('div', { className: 'k' }, '向量存储'),
-              h('div', { className: 'hint' }, '关掉 = 不再摄取/编码；叙事记忆不受影响。接口：POST /vector/config')),
+              h('div', { className: 'hint' }, '关闭后不再收集和处理向量记忆。')),
             h('button', {
               className: 'sc-btn' + (cfg.enabled === false ? '' : ' ghost'),
               disabled: !canConfig || !overview || busy || blocked(toggleAction),
@@ -2500,66 +3271,71 @@ window.__ModuleLoader__.load({
 
           h('div', { className: 'sc-mem-row' },
             h('div', null,
-              h('div', { className: 'k' }, '编码待处理 · ' + pending + ' 条'),
-              h('div', { className: 'hint' }, '接口：POST /vector/maintain，一批 ' + batchSize + ' 条；可重复点到 0。')),
-            h('button', { className: 'sc-btn ghost', disabled: !canMaintain || busy || pending === 0 || blocked(maintainAction), onClick: runMaintain }, maintainAction.busy ? '编码中…' : '编码一批')),
+              h('div', { className: 'k' }, kernelStopped ? '索引状态尚未读取' : '还剩 ' + pending + ' 条记忆需要处理'),
+              h('div', { className: 'hint' }, '点击一次，后台自动处理全部剩余记忆。进度显示在右下角，可以继续切换页面。')),
+            h('button', { className: 'sc-btn ghost', disabled: !canMaintain || busy || pending + failed === 0 || !!modelsRes.error || cfg.enabled === false || !currentModel.model || blocked(maintainAction), onClick: runMaintain }, maintainAction.busy ? '提交中…' : '建立全部索引')),
+          !backgroundReady ? h('div', { className: 'sc-mem-banner warn' }, '后台索引功能尚未加载：请重新加载插件后端，再刷新此页。') : null,
+          h('div', { className: 'sc-mem-note' }, '新记忆自动建立索引。未启动的本地模型由任务临时启动，完成后释放；不会切换当前选用模型。服务商模型按已保存配置调用，可能产生费用。'),
           actionError(maintainAction, runMaintain, reload),
           maintainAction.phase === 'success' ? successNote(jobAccepted(maintainAction) ? '已提交编码任务' : '后端已接受（没有 jobId，进度未知）', maintainAction) : null,
-          !controlAvailable ? h('div', { className: 'sc-mem-banner warn' }, '后端待补充：overview.controlAvailable=false，写按钮禁用。') : null),
+          !controlAvailable ? h('div', { className: 'sc-mem-banner warn' }, '记忆配置需在记忆启动后修改。') : null),
 
         h('div', { className: 'sc-mem-card' },
-          h('h4', null, '模型索引 · 多模型重建'),
-          h('div', { className: 'hint' }, '每个模型一套索引；可以多选后一次提交（后端按 modelSpaces 批处理），也可以单独重建。重建完成后还要「编码一批」。'),
-          Object.keys(spaces).length ? h('div', { className: 'sc-mem-index' },
+          h('h4', null, '各个模型的索引'),
+          h('div', { className: 'hint' }, '换模型后不能直接使用另一个模型的索引。这里可为已配置的模型建立整套索引；已有索引会重新计算，全部成功后才替换旧结果。'),
+          h('div', { className: 'sc-mem-note' }, '已安装但未启用的模型也可以勾选。后台会依次准备所选模型；已准备的模型后续也会自动处理新记忆，不必手动维护。'),
+          modelSpaces.length ? h('div', { className: 'sc-mem-index' },
             h('div', { className: 'hd' },
-              h('span', null, '模型索引'), h('span', null, '已索引'), h('span', null, '待编码'), h('span', null, '失败'), h('span', null, '')),
-            Object.keys(spaces).map((space) => {
-              const row = spaces[space] || {};
+              h('span', null, '模型 / 状态'), h('span', null, '已建立'), h('span', null, '待处理'), h('span', null, '失败'), h('span', null, '')),
+            modelSpaces.map((space) => {
+              const info = memoryModelPresentation(models, space);
+              const isCurrent = space === currentSpace;
+              const canEncodeModel = !modelsRes.error && !!info.model;
+              const counts = !status ? null : isCurrent ? { indexed, pending, failed } : info.model?.indexStatus || null;
               return h('div', { className: 'tr', key: space },
                 h('span', { className: 'nm', title: space },
                   h('input', {
                     type: 'checkbox',
                     checked: pickedSpaces.includes(space),
-                    disabled: !canRebuild || busy,
+                    disabled: !canRebuild || busy || !canEncodeModel || !status || cfg.enabled === false,
                     onChange: () => togglePicked(space),
                   }),
-                  space, space === currentSpace ? h('i', null, '当前') : null),
-                h('span', null, String(row.indexed || 0)),
-                h('span', null, String(row.pending || 0)),
-                h('span', null, String(row.failed || 0)),
+                  h('span', { className: 'sc-model-primary' }, info.name, isCurrent ? h('i', null, '当前选用') : null),
+                  h('span', { className: 'sc-model-kind' }, info.kind + ' · ' + (modelsRes.error ? '状态未知' : info.state)),
+                  h('span', { className: 'sc-model-raw' }, !info.model ? '保留原数据；绑定模型后才能建立索引' : '索引标识：' + space)),
+                h('span', { 'data-label': '已建立' }, counts ? String(counts.indexed || 0) : '未读取'),
+                h('span', { 'data-label': '待处理' }, counts ? String(counts.pending || 0) : '未读取'),
+                h('span', { 'data-label': '失败' }, counts ? String(counts.failed || 0) : '未读取'),
                 h('button', {
                   className: 'sc-btn ghost',
-                  disabled: !canRebuild || busy || blocked(rebuildAction),
-                  title: canRebuild ? '接口：POST /surfcore-api/memory/vector/rebuild' : '后端未开启这个动作（capabilities.rebuild=false）',
+                  disabled: !canRebuild || busy || !canEncodeModel || !status || cfg.enabled === false || blocked(rebuildAction),
+                  title: !info.model ? '尚未绑定模型' : '后台为此模型计算全部记忆的索引；无需事先启动模型',
                   onClick: () => askRebuild(space),
-                }, '重建'));
-            })) : h('div', { className: 'sc-mem-empty' }, status ? '还没有任何模型索引。先配置服务商或导入本地模型，再重建。' : '向量状态没读到，无法列出模型索引（后面接口接入后再显示）。'),
+                }, counts && counts.indexed > 0 ? '重新建立' : '建立索引'));
+            })) : h('div', { className: 'sc-mem-empty' }, !models ? '模型清单尚未读取，请刷新重试。' : status ? '还没有配置模型。先到「本地模型」导入，或到「服务商模型」保存配置。' : '索引状态尚未读取，请刷新重试。'),
+          h('div', { className: 'sc-mem-note' }, '未读取表示尚无该模型的完整统计，不代表 0 条。未绑定模型的索引区只保留数据，不能直接建立索引。'),
+          unboundSpaces.length ? h('details', { className: 'sc-mem-note' },
+            h('summary', null, '未绑定模型的索引区（' + unboundSpaces.length + '）'),
+            unboundSpaces.map((space) => h('div', { key: space },
+              memoryModelPresentation(models, space).name + ' · 标识：' + space + '。这是数据的存放位置，不是可选用的模型；原数据已保留。'))) : null,
           h('div', { className: 'sc-mem-inline' },
             h('button', {
               className: 'sc-btn ghost',
               disabled: !canRebuild || busy || !pickedSpaces.length || blocked(rebuildAction),
               onClick: () => askRebuild(pickedSpaces),
-            }, '重建所选（' + pickedSpaces.length + '）'),
-            h('input', {
-              className: 'sc-mem-input',
-              value: spaceDraft,
-              placeholder: '新的 modelSpace，例如 ' + currentSpace,
-              disabled: !canRebuild || busy,
-              onChange: (e) => { setSpaceDraft(e.target.value); if (spaceError) setSpaceError(''); },
-            }),
-            h('button', { className: 'sc-btn ghost', disabled: !canRebuild || busy || !spaceDraft.trim() || blocked(rebuildAction), onClick: () => askRebuild(spaceDraft) }, '为这个模型重建')),
+            }, '建立所选模型的索引（' + pickedSpaces.length + '）')),
           spaceError ? h('div', { className: 'sc-mem-confirm' }, spaceError) : null,
           confirmSpaces.length ? h('div', { className: 'sc-mem-confirm' },
-            '确认重建 ' + confirmSpaces.length + ' 个索引：' + confirmSpaces.join('、') + '？会重新编码这些模型空间，其他索引不动。',
+            '为 ' + confirmSpaces.map((space) => memoryModelPresentation(models, space).name).join('、') + ' 在后台建立全部索引？未启动的本地模型会临时启动，用完释放；当前模型选择不变。原始记忆保留，重建失败保留旧索引；后续新记忆自动跟进。服务商模型可能按处理量收费。',
             h('div', { className: 'sc-mem-actions' },
               h('button', { className: 'sc-btn ghost', onClick: () => setConfirmSpaces([]) }, '取消'),
               h('button', { className: 'sc-btn', disabled: !canRebuild || busy || blocked(rebuildAction), onClick: doRebuild }, rebuildAction.busy ? '重建中…' : '确认重建'))) : null,
-          actionError(rebuildAction, doRebuild, reload),
+          actionError(rebuildAction, () => askRebuild(lastRebuildTargets.current), reload),
           rebuildAction.phase === 'success' ? successNote(jobAccepted(rebuildAction) ? '已提交重建任务' : '后端已接受（没有 jobId，进度未知）', rebuildAction) : null),
 
         h('div', { className: 'sc-mem-card' },
           h('div', { className: 'sc-mem-card-hd' },
-            h('h4', null, '本地运行时'),
+            h('h4', null, '启动当前本地模型'),
             h(MemSource, { phase: modelsRes.phase, at: modelsRes.at, note: 'GET /surfcore-api/memory/vector/models' }),
             h('span', { className: 'sc-spacer' }),
             h('button', { className: 'sc-btn ghost', onClick: modelsRes.reload, disabled: modelsRes.phase === 'loading' }, '刷新')),
@@ -2568,16 +3344,21 @@ window.__ModuleLoader__.load({
           models && !runtimeInfo ? h('div', { className: 'sc-mem-empty' }, '后端没有返回运行时状态（/vector/models.runtime）。') : null,
           runtimeInfo ? h('div', { className: 'sc-mem-row' },
             h('div', null,
-              h('div', { className: 'k' }, '运行时 · ' + (MEM_MODEL_STATUS[runtimeStatus] || runtimeStatus || '未知')),
-              h('div', { className: 'hint' }, '版本 ' + (runtimeInfo.version || '未知') + ' · 接口：POST /runtime/enable')),
+              h('div', { className: 'k' }, runtimeInfo.selected === false ? '当前没有选用本地模型' : currentModel.name + ' · ' + (MEM_MODEL_STATUS[runtimeStatus] || runtimeStatus || '未知')),
+              h('div', { className: 'hint' }, runtimeInfo.selected === false ? '使用服务商模型时不需要启动本地模型。' : '手动启动可让模型保持运行、随时检索；建立索引不要求先点这里。')),
             h('div', { className: 'sc-mem-actions', style: { margin: 0 } },
-              h('button', { className: 'sc-btn ghost', disabled: !canImportRuntime || busy || blocked(importAction), title: canImportRuntime ? '接口：POST /surfcore-api/memory/models/import' : '后端未开启这个动作（capabilities.modelsImport=false）', onClick: () => { if (runtimeFile.current) runtimeFile.current.click(); } }, importAction.busy ? '导入中…' : '导入运行时 zip'),
+              h('button', { className: 'sc-btn ghost', disabled: !canImportRuntime || busy || blocked(importAction), title: canImportRuntime ? '接口：POST /surfcore-api/memory/models/import' : '后端未开启这个动作（capabilities.modelsImport=false）', onClick: directoryImport ? pickRuntimeDirectory : () => { if (runtimeFile.current) runtimeFile.current.click(); } }, importAction.busy ? '处理中…' : directoryImport ? '选择运行时目录' : '导入运行时 zip'),
+              models?.importFormats?.includes('zip-path') ? h('button', { className: 'sc-btn ghost', disabled: !canImportRuntime || busy || blocked(importAction) || importAction.phase === 'unknown', onClick: pickRuntimeArchive }, '导入运行时ZIP') : null,
+              models.runtimeRegistered && can('modelsDetach') ? h('button', {
+                className: 'sc-btn ghost', disabled: busy || modelsRes.phase !== 'ready' || runtimeInfo.owned,
+                title: '保留运行时目录、模型和已有索引', onClick: detachRuntime,
+              }, '解除运行时关联') : null,
               h('button', {
                 className: 'sc-btn ghost',
-                disabled: !canRuntime || busy || runtimeStatus === 'not-installed' || blocked(runtimeAction),
+                disabled: !canRuntime || busy || runtimeInfo.selected === false || runtimeStatus === 'not-installed' || blocked(runtimeAction),
                 title: runtimeStatus === 'not-installed' ? '先导入运行时' : (canRuntime ? '接口：POST /surfcore-api/memory/runtime/enable' : '后端未开启这个动作（capabilities.runtime=false）'),
                 onClick: toggleRuntime,
-              }, runtimeAction.busy ? '提交中…' : (runtimeStatus === 'running' ? '停用' : '启用它')))) : null,
+              }, runtimeAction.busy ? '提交中…' : (runtimeStatus === 'running' ? '停止模型' : '启动模型')))) : null,
           h('input', {
             type: 'file', accept: '.zip', ref: runtimeFile, style: { display: 'none' },
             onChange: (e) => {
@@ -2587,123 +3368,126 @@ window.__ModuleLoader__.load({
             },
           }),
           fileError ? h('div', { className: 'sc-mem-inline-err' }, fileError) : null,
-          actionError(importAction, () => { if (runtimeFile.current) runtimeFile.current.click(); }, () => modelsRes.reload()),
+          actionError(importAction, directoryImport ? pickRuntimeDirectory : () => { if (runtimeFile.current) runtimeFile.current.click(); }, () => modelsRes.reload()),
           importAction.phase === 'success' ? successNote(jobAccepted(importAction) ? '已提交运行时导入' : '后端已接受（没有 jobId，进度未知）', importAction) : null,
+          actionError(detachAction, detachRuntime, reload),
+          detachAction.phase === 'success' && !models?.runtimeRegistered ? successNote('已解除运行时关联，文件和索引已保留', detachAction) : null,
           actionError(runtimeAction, toggleRuntime, reload),
           runtimeAction.phase === 'success' ? h('div', { className: 'sc-mem-inline-ok' },
             (jobAccepted(runtimeAction)
               ? '已提交运行时任务'
               : '运行时返回：' + ((runtimeAction.data && (runtimeAction.data.status || runtimeAction.data.state)) || '已接受（没有 jobId）'))
             + ' · ' + fmtClock(runtimeAction.at)) : null,
-          h('div', { className: 'sc-mem-note' }, '导入由后端解压并校验 pack.json；失败会显示 pack.* 的 code/hint，不会假进度。')));
+          h('div', { className: 'sc-mem-note' }, directoryImport ? '选择已解压的运行时目录，校验后关联。先选用本地模型，再启用；旧启动脚本不会执行。' : '导入由后端解压并校验 pack.json；失败会显示 pack.* 的 code/hint，不会假进度。')));
     }
 
     function LocalModelsTab(props) {
-      const api = props.api || memApi;
-      const controlAvailable = props.controlAvailable === true;
-      const can = typeof props.can === 'function' ? props.can : () => controlAvailable;
-      const jobBusy = props.jobBusy === true;
-      const startJob = typeof props.startJob === 'function' ? props.startJob : null;
-      const reload = typeof props.reload === 'function' ? props.reload : () => {};
-      const modelsRes = props.modelsRes || { phase: 'idle', data: null, error: null, at: 0, reload: () => {} };
-      const local = (modelsRes.data && Array.isArray(modelsRes.data.local)) ? modelsRes.data.local : null;
-      const slots = Math.max(3, local ? local.length : 0);
-      const canImport = can('modelsImport') && !!modelsRes.data && !jobBusy;
+      const { api = memApi, modelsRes = {}, can = () => false, jobBusy, reload = () => {}, startJob } = props;
+      const [adding, setAdding] = useState(false);
+      const [detaching, setDetaching] = useState(null);
+      const [submittedJob, setSubmittedJob] = useState(null);
+      const jobId = submittedJob?.id;
+      const action = useMemoryAction();
+      const list = modelsRes.data;
+      const local = Array.isArray(list?.local) ? list.local : null;
+      const fresh = modelsRes.phase === 'ready';
+      const space = list && Object.hasOwn(list, 'selectedSpace') ? list.selectedSpace : props.overview?.config?.modelSpace;
+      const selected = fresh && typeof space === 'string' && space.trim() ? space : null;
+      const caps = props.overview?.capabilities;
+      const legacy = caps?.modelsSelect === undefined;
+      const stopped = props.overview?.kernelStarted === false;
+      const deferred = caps?.modelsSelectNext === true;
+      const canSelect = (deferred || stopped) && (legacy ? can('vectorConfig') : can('modelsSelect'));
+      let selectHint = '';
+      if (!props.overview) selectHint = '选用权限尚未确认，请刷新。';
+      else if (legacy && stopped && caps?.vectorConfig === false) selectHint = '当前版本需要先启动记忆才能在总配置里切换模型。要在这里保存下次启用的模型，请重新加载 SurfCore 后端，再刷新本页。';
+      else if (!deferred && !stopped && props.overview?.kernelStarted === true) selectHint = '要保存下次启用的模型，请重新加载 SurfCore 后端，再刷新本页。';
+      else if (!canSelect) selectHint = '后端暂未开放模型选用，请稍后刷新。';
+      else if (jobBusy) selectHint = props.jobs?.some(item => item.state === 'running') ? '记忆任务进行中，完成后可选用模型。' : '正在确认记忆任务状态，请稍后刷新。';
+      const ready = fresh && !jobBusy && !action.busy && action.phase !== 'unknown';
+      const job = props.jobs?.find(item => item.jobId === jobId);
+      const jobMissing = !!jobId && !job && props.jobsPhase === 'ready' && props.jobsAt > submittedJob.at;
+      const archiveImport = list?.importFormats?.includes('zip-path') === true;
+      useEffect(() => {
+        if (job?.state === 'done') setAdding(false);
+      }, [jobId, job?.state]);
+      useEffect(() => { if (fresh && modelsRes.at > action.at && action.phase === 'unknown') action.reset(); }, [modelsRes.at]);
+      const change = (label, work) => action.run(label, work).then(result => {
+        if (!result?.ok) return;
+        if (label === '解除关联') { setDetaching(null); setSubmittedJob(null); setAdding(true); }
+        if (label === '建立索引') startJob?.(result, label);
+        reload();
+      });
       return h('div', { className: 'sc-mem-card' },
-        h('div', { className: 'sc-mem-card-hd' },
-          h('h4', null, '本地模型 · 3 个 zip 槽位'),
+        h('div', { className: 'sc-mem-card-hd' }, h('h4', null, '本地模型'),
           h(MemSource, { phase: modelsRes.phase, at: modelsRes.at, note: 'GET /surfcore-api/memory/vector/models' }),
           h('span', { className: 'sc-spacer' }),
-          h('button', { className: 'sc-btn ghost', onClick: modelsRes.reload, disabled: modelsRes.phase === 'loading' }, '刷新')),
-        h('div', { className: 'hint' }, '槽位清单来自后端；接口没实现时返回空数组，这里就是空槽，不编造假模型。'),
-        modelsRes.phase === 'loading' && !local ? h(MemLoading, { label: '正在读取本地模型…' }) : null,
-        modelsRes.phase !== 'loading' && !local ? h(MemErrorBlock, { phase: modelsRes.phase, error: modelsRes.error, onRetry: modelsRes.reload }) : null,
-        local ? h('div', null,
-          h('div', { className: 'sc-mem-grid' }, Array.from({ length: slots }).map((_, i) => h(LocalModelSlot, {
-            key: 'slot-' + i,
-            index: i,
-            model: local[i] || null,
-            api,
-            canImport,
-            startJob,
-            reload,
-          }))),
-          local.length > 3 ? h('div', { className: 'sc-mem-note' }, '后端检测到 ' + local.length + ' 个本地模型；前 3 个是固定槽位，多出的按「已检测」展示。') : null,
-          modelsRes.phase === 'failed' || modelsRes.phase === 'unknown' ? h(MemErrorBlock, { phase: modelsRes.phase, error: modelsRes.error, compact: true, onRetry: modelsRes.reload }) : null)
-          : (modelsRes.phase === 'loading' ? null : h('div', null,
-            h('div', { className: 'sc-mem-grid' }, Array.from({ length: 3 }).map((_, i) => h(LocalModelSlot, {
-              key: 'slot-placeholder-' + i, index: i, model: null, api, canImport: false, startJob: null, reload, unknown: true,
-            }))),
-            h('div', { className: 'sc-mem-note' }, '清单没读到，这三个只是槽位占位；接口接入后按后端返回渲染。'))),
-        h('div', { className: 'sc-mem-note' }, '接口：POST /models/import（multipart：file + kind=local-model）→ job；进度用 GET /jobs/:id。'));
+          local?.length > 0 && !adding ? h('button', { className: 'sc-btn ghost', disabled: !ready || !archiveImport || !can('modelsImport'), onClick: () => { setSubmittedJob(null); setAdding(true); } }, '添加其他模型') : null,
+          h('button', { className: 'sc-btn ghost', onClick: reload, disabled: modelsRes.phase === 'loading' }, '刷新')),
+        !fresh && modelsRes.phase === 'loading' ? h(MemLoading, { label: '正在读取本地模型…' }) : null,
+        !fresh && modelsRes.phase !== 'loading' ? h(MemErrorBlock, { phase: modelsRes.phase, error: modelsRes.error, onRetry: reload }) : null,
+        fresh && local?.length > 0 && selectHint ? h('div', { id: 'sc-local-select-hint', role: 'status', className: 'sc-mem-warn' }, selectHint) : null,
+        local ? h('div', { className: 'sc-mem-grid' }, local.map(model => {
+          const current = selected != null && selected === model.modelSpace;
+          const active = fresh && list.activeSpace === model.modelSpace;
+          const confirmDetach = detaching?.id === model.id && detaching?.space === model.modelSpace;
+          const detach = (policy, requireUnindexed = false) => change('解除关联', () => api.detachModel({ kind: 'local-model', id: model.id, modelSpace: model.modelSpace, indexPolicy: policy, ...(requireUnindexed && { requireUnindexed: true }) }));
+          const inUse = model.owned || ['starting', 'stopping'].includes(model.status);
+          return h('div', { key: model.id, className: 'sc-mem-slot occupied' },
+            h('div', { className: 't' }, (model.name || model.id) + (model.version ? ' v' + model.version : '')),
+            h(MemPill, { tone: current ? 'ok' : 'off' }, !fresh ? '上次读取已导入' : selected == null ? '已导入 · 选用状态未知' : current ? '已导入 · 下次启用' : active ? '已导入 · 本次使用' : '已导入 · 未选用'),
+            active && current ? h('span', { className: 'sc-mem-note' }, '本次使用') : null,
+            h('div', { className: 's' }, [model.dim && model.dim + ' 维', model.sizeBytes && fmtBytes(model.sizeBytes),
+              model.indexReady == null ? '索引状态未知' : model.indexReady ? '已索引 ' + model.indexed + ' 条' : '未建索引'].filter(Boolean).join(' · ')),
+            fresh && model.indexReady === false ? h('div', { className: 'sc-mem-note' }, stopped ? '启用记忆后可为此模型建立索引。' : props.overview?.config?.enabled === false ? '打开向量存储后可建立索引。' : model.indexStatus?.records === 0 ? '目前没有可建立索引的记忆。' : '建议为此模型建立索引，以便按语义检索记忆。') : null,
+            h('div', { className: 'sc-mem-slot-actions' },
+              fresh && model.indexReady === false && !stopped && model.indexStatus?.records > 0 ? h('button', { className: 'sc-btn ghost', disabled: !ready || !can('maintain') || props.overview?.config?.enabled !== true,
+                onClick: () => change('建立索引', () => api.maintain(undefined, model.modelSpace)) }, '建立索引') : null,
+              !current ? h('button', { className: 'sc-btn', disabled: !ready || !canSelect || !model.modelSpace,
+                'aria-describedby': fresh && selectHint ? 'sc-local-select-hint' : undefined,
+                onClick: () => change('选用模型', () => api.setVectorConfig({ modelSpace: model.modelSpace, ...(deferred ? { applyOn: 'next-enable' } : {}) })) }, '选用此模型') : null,
+              !confirmDetach ? h('button', { className: 'sc-btn ghost', disabled: !ready || !can('modelsDetach') || inUse,
+                onClick: () => model.indexReady === false ? detach('keep', true) : setDetaching({ id: model.id, space: model.modelSpace }) }, '解除关联') : null),
+            confirmDetach ? h('div', { className: 'sc-mem-warn', role: 'group', 'aria-label': '确认解除关联' },
+              h('strong', null, '解除 ' + (model.name || model.id) + ' 的关联？'),
+              h('div', null, !fresh || model.indexReady == null ? '索引状态未知，可保留索引解除关联，或刷新后再决定。' : model.indexReady ? '保留索引后，重新导入同一模型可继续使用。删除只清理这个模型的索引，记忆原文保留。' : '此模型尚未建立索引。模型文件和记忆原文会保留。'),
+              h('div', { className: 'sc-mem-slot-actions' },
+                h('button', { className: 'sc-btn ghost', disabled: action.busy, onClick: () => setDetaching(null) }, '取消'),
+                h('button', { className: 'sc-btn', disabled: !ready || !can('modelsDetach') || inUse, onClick: () => detach('keep') }, model.indexReady === false ? '确认解除关联' : '保留索引并解除'),
+                model.indexReady === true && caps?.modelIndexRemoval === true ? h('button', { className: 'sc-btn ghost', disabled: !ready || !can('modelsDetach') || inUse, onClick: () => detach('delete') }, '删除索引并解除') : null),
+              model.indexReady === true && caps?.modelIndexRemoval !== true ? h('div', null, '要删除索引，请重新加载支持此操作的 SurfCore 后端。') : null) : null,
+            inUse ? h('div', { className: 'sc-mem-note' }, '模型正在使用，停止运行时后可解除关联。') : null);
+        }), (!local.length || (adding && job?.state !== 'done')) ? h(LocalModelSlot, { key: 'add-zip', api, archiveImport,
+          canImport: ready && archiveImport && can('modelsImport'),
+          observedAt: fresh ? modelsRes.at : 0, reload, startJob: (res, label) => {
+            setSubmittedJob({id: res.data?.jobId, at: Date.now()}); return startJob?.(res, label);
+          }, job, jobMissing, observationUnknown: props.jobsPhase === 'unknown', allowCancel: !!local.length, onCancel: () => setAdding(false) }) : null) : null,
+        stopped && canSelect && ready && local?.length > 0 ? h('div', { className: 'sc-mem-note' }, '记忆已停止。选用的模型将在下次启动记忆时使用。') : null,
+        action.busy ? h('div', { role: 'status', className: 'sc-mem-note' }, action.label + '中…') : null,
+        action.phase === 'success' ? h('div', { role: 'status', className: 'sc-mem-inline-ok' }, action.label === '解除关联' ? (action.data?.indexPolicy === 'delete' ? '已解除关联并删除该模型的索引。' : '已解除关联，模型文件和索引已保留。') : action.label === '建立索引' ? '已提交索引任务。' : '已保存下次启用的模型。') : null,
+        action.error ? h(MemErrorBlock, { phase: action.phase, error: action.error, compact: true, onRetry: reload, retryLabel: '刷新状态' }) : null);
     }
 
-    function LocalModelSlot(props) {
-      const api = props.api || memApi;
-      const index = Number(props.index) || 0;
-      const model = props.model || null;
-      const unknown = props.unknown === true;
-      const canImport = props.canImport === true;
-      const startJob = typeof props.startJob === 'function' ? props.startJob : null;
-      const reload = typeof props.reload === 'function' ? props.reload : () => {};
+    function LocalModelSlot({ api, canImport, archiveImport, observedAt, reload, startJob, job, jobMissing, observationUnknown, allowCancel, onCancel }) {
       const action = useMemoryAction();
-      const fileRef = useRef(null);
-      const [pendingFile, setPendingFile] = useState(null);
-      const [fileError, setFileError] = useState('');
-      const installed = !!model && model.status !== 'not-installed';
-      const blocked = !!(action.phase === 'failed' && action.error && action.error.notWired);
-      const doImport = (file) => {
-        if (!file) return;
-        action.run('导入槽位 #' + (index + 1), () => api.importModel(file, 'local-model')).then((res) => {
-          setPendingFile(null);
-          if (!res || !res.ok) return;
-          if (!startJob || !startJob(res, '导入槽位 #' + (index + 1))) reload();
-        });
-      };
-      const onFile = (e) => {
-        const file = e.target.files && e.target.files[0];
-        try { e.target.value = ''; } catch (error) { /* 忽略 */ }
-        if (!file) return;
-        if (!/\.zip$/i.test(file.name || '')) { setFileError('只接受 .zip 文件'); return; }
-        setFileError('');
-        if (installed) { setPendingFile(file); return; }
-        doImport(file);
-      };
-      return h('div', { className: 'sc-mem-slot' + (model ? ' occupied' : '') },
-        h('div', { className: 't' }, model
-          ? ((model.name || '本地模型') + (model.version ? ' v' + model.version : ''))
-          : ('槽位 #' + (index + 1) + (unknown ? ' · 待接入' : ' · 空'))),
-        h('div', { className: 's' }, model
-          ? ((MEM_MODEL_STATUS[model.status] || model.status || '状态未知')
-            + (model.dim ? ' · ' + model.dim + ' 维' : '')
-            + (model.sizeBytes ? ' · ' + fmtBytes(model.sizeBytes) : '')
-            + (model.indexReady ? ' · 索引 ' + (Number(model.indexed) || 0) + ' 条' : ' · 未建索引'))
-          : (unknown ? '清单没读到（/vector/models）' : '未安装（导入 zip 后由后端检测）')),
-        h('div', { className: 'sc-mem-slot-actions' },
-          h('button', {
-            className: 'sc-btn ghost',
-            disabled: !canImport || action.busy || blocked,
-            title: canImport ? '接口：POST /surfcore-api/memory/models/import' : '后端待接入或任务进行中',
-            onClick: () => { if (fileRef.current) fileRef.current.click(); },
-          }, action.busy ? '导入中…' : (installed ? '替换 zip' : '导入 zip')),
-          model && model.id ? h(MemPill, { tone: 'off' }, String(model.id)) : null),
-        h('input', { type: 'file', accept: '.zip', ref: fileRef, style: { display: 'none' }, onChange: onFile }),
-        pendingFile ? h('div', { className: 'sc-mem-confirm' },
-          '槽位已有模型。用「' + pendingFile.name + '」覆盖？',
-          h('div', { className: 'sc-mem-actions' },
-            h('button', { className: 'sc-btn ghost', onClick: () => setPendingFile(null) }, '取消'),
-            h('button', { className: 'sc-btn', disabled: action.busy || blocked, onClick: () => doImport(pendingFile) }, '确认导入'))) : null,
-        fileError ? h('div', { className: 'sc-mem-inline-err' }, fileError) : null,
-        action.error ? h(MemErrorBlock, {
-          phase: action.error.notWired ? 'unavailable' : (action.phase === 'unknown' ? 'unknown' : 'failed'),
-          error: action.error,
-          compact: true,
-          onRetry: action.phase === 'unknown' ? reload : null,
-          retryLabel: '刷新状态',
-        }) : null,
-        action.phase === 'success' ? h('div', { className: 'sc-mem-inline-ok' },
-          (action.data && action.data.jobId ? '已提交导入任务' : '后端已接受导入请求（没有 jobId，进度未知）')
-          + ' · ' + fmtClock(action.at)) : null);
+      const pickPath = useModelPathPicker();
+      const alive = useRef(true);
+      useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+      useEffect(() => { if (observedAt > action.at && action.phase === 'unknown') action.reset(); }, [observedAt]);
+      const pickArchive = () => action.run('导入ZIP模型包', async () => {
+        const chosen = await pickPath({ mode: 'file', title: '选择嵌入模型ZIP包' });
+        if (!alive.current || chosen?.cancelled) return { ok: false, aborted: true };
+        if (!chosen.ok) return chosen;
+        return api.importArchive(chosen.path, 'local-model');
+      }).then(res => { if (alive.current && res?.ok && !startJob?.(res, '导入模型ZIP')) reload(); });
+      const unconfirmed = action.phase === 'success' && (jobMissing || observationUnknown || !action.data?.jobId);
+      const submitted = action.phase === 'success' && !unconfirmed && (!job || job.state === 'running');
+      return h('div', { className: 'sc-mem-slot' },
+        h('div', { className: 't' }, action.busy ? '正在选择或提交模型包…' : unconfirmed ? '导入结果未知，请刷新清单' : submitted ? '已提交导入任务' : job?.state === 'failed' ? '导入失败' : '待导入模型'),
+        h('div', { className: 's' }, submitted ? '校验完成后，模型会出现在清单中。' : archiveImport ? '请选择本地 ZIP 模型包。' : '当前后端未提供 ZIP 导入。'),
+        h('div', { className: 'sc-mem-slot-actions' }, h('button', { className: 'sc-btn', disabled: !canImport || action.busy || submitted || action.phase === 'unknown', onClick: pickArchive }, '导入ZIP模型包'),
+          allowCancel ? h('button', { className: 'sc-btn ghost', disabled: action.busy || submitted, onClick: onCancel }, '收起') : null),
+        (job?.error || action.error) ? h(MemErrorBlock, { phase: action.phase === 'unknown' ? 'unknown' : 'failed', error: action.error || job.error, compact: true, onRetry: reload, retryLabel: '刷新状态' }) : null);
     }
 
     function ProviderModelsTab(props) {
@@ -2752,7 +3536,10 @@ window.__ModuleLoader__.load({
           className: 'sc-mem-sub' + (active === p.tabId ? ' on' : ''),
           onClick: () => setActive(p.tabId),
         }, p.name, p.configured ? h('i', { className: 'dot' }) : null))),
-        current.listed ? null : h('div', { className: 'sc-mem-banner warn' }, 'GET /vector/models 没返回「' + current.name + '」；状态未知，但配置接口仍按契约可用。'),
+        current.listed ? null : h('div', { className: 'sc-mem-banner warn' },
+          can('providerConfig')
+            ? 'GET /vector/models 没返回「' + current.name + '」；状态未知，但配置接口仍按契约可用。'
+            : 'GET /vector/models 没返回「' + current.name + '」，且后端未开启 providerConfig（capabilities.providerConfig=false）；当前不能保存服务商配置。'),
         h(ProviderForm, { key: current.tabId, provider: current, api, overview, controlAvailable, can, onChanged }),
         h('div', { className: 'sc-mem-note' }, '接口：POST /providers/:id/config · POST /providers/:id/test（Key 只写不回显）。'));
     }
@@ -3055,12 +3842,16 @@ window.__ModuleLoader__.load({
         setModeConfirmed(null);
       }, [overview.data]);
 
-      if (screen === 'guide') return h(MemoryGuidePage, { onBack: () => setScreen('main') });
+      if (screen === 'guide') return h(MemoryGuidePage, { onGuideVisible: props.onGuideVisible, onBack: () => setScreen('main') });
 
       const ov = overview.data;
       const controlAvailable = !!(ov && ov.controlAvailable === true);
       const capabilities = (ov && ov.capabilities && typeof ov.capabilities === 'object') ? ov.capabilities : null;
-      const can = (key) => !!(ov && ov.controlAvailable === true && (!capabilities || capabilities[key] !== false));
+      const can = (key) => {
+        if (overview.phase !== 'ready') return false;
+        if (key === 'modelsImport' || key === 'modelsDetach' || key === 'modelsSelect') return capabilities?.[key] === true;
+        return controlAvailable && (!capabilities || capabilities[key] !== false);
+      };
       const mode = modeConfirmed || (ov && ov.mode) || null;
       const readPhase = overview.phase;
       const refreshAll = () => { overview.reload(); settings.reload(); };
@@ -3075,7 +3866,8 @@ window.__ModuleLoader__.load({
           h('h2', { style: { color: 'hsl(205 95% 80%)' } }, block.name),
           h('span', { className: 'en' }, block.en),
           h('span', { className: 'sc-badge' }, badge)),
-        h('div', { className: 'note' }, '两套记忆都正常存储；推荐向量记忆；', h('span', { style: { color: '#ff6b6b', fontWeight: 700 } }, '叙事记忆将在 SurfCore 1.0.0 下线')),
+        h(ModelResourceEntry),
+        h('div', { className: 'note' }, '查看向量索引状态、嵌入模型和可见记录。'),
 
         h('div', { className: 'sc-mem-actions' },
           h('button', { className: 'sc-btn ghost', onClick: () => setScreen('guide') }, '使用说明'),
@@ -3102,22 +3894,27 @@ window.__ModuleLoader__.load({
             h(MemorySnapshotNote, { M: MEMORY, onRetry: overview.reload }))
           : null,
 
-        ov && !controlAvailable ? h('div', { className: 'sc-mem-banner warn' }, '后端只读：overview.controlAvailable=false。写按钮全部禁用，页面不会假装保存成功。') : null,
+        ov && !controlAvailable
+          ? h('div', { className: 'sc-mem-banner warn' },
+            ov.kernelStarted === false
+              ? (can('modelsImport') ? '记忆尚未启动。可以先关联本地模型，启动记忆后再选用和建立索引。' : '记忆尚未启动：' + MEMORY_START_GUIDE)
+              : '当前记忆配置只读。模型管理以各项操作的可用状态为准。')
+          : null,
         ov && Number(ov.vector?.records) > 0 && Number(ov.vector?.indexed) === 0
-          ? h('div', { className: 'sc-mem-banner warn' }, '向量记忆已有 ' + ov.vector.records + ' 条记录，但已索引 0 条：Embedding 服务/索引还没跑起来。先到「向量记忆 → 总配置」启动服务并建索引，再切换读取方式；否则切过去也找不到旧事。')
+          ? h('div', { className: 'sc-mem-banner warn' }, '向量记忆已有 ' + ov.vector.records + ' 条记录，但已索引 0 条：Embedding 服务/索引还没跑起来。先到「向量记忆 → 总配置」启动服务并建索引。')
           : null,
 
         h('div', { className: 'sc-mem-tabs' },
-          h('button', { className: 'sc-mem-tab' + (tab === 'vector' ? ' on' : ''), onClick: () => setTab('vector') }, '向量记忆'),
-          h('button', { className: 'sc-mem-tab' + (tab === 'narrative' ? ' on' : ''), onClick: () => setTab('narrative') }, '叙事记忆')),
+          h('button', { className: 'sc-mem-tab' + (tab === 'vector' ? ' on' : ''), onClick: () => setTab('vector') }, '向量记忆')),
 
-        tab === 'narrative' ? h(NarrativePane, { api: client, overview: ov, controlAvailable }) : null,
         tab === 'vector' ? h(VectorPane, {
           api: client,
           overview: ov,
+          overviewPhase: overview.phase,
           controlAvailable,
           can,
           activeJob,
+          tasks: props.tasks,
           onActiveJob: setActiveJob,
           onRefreshOverview: overview.reload,
         }) : null,
@@ -3148,7 +3945,7 @@ window.__ModuleLoader__.load({
       const m = props.model || {};
       const active = props.active === m.modelId;
       const state = String(m.state || 'missing');
-      const tone = state === 'loaded' ? 'ok' : state === 'missing' ? 'warn' : 'off';
+      const tone = m.configError ? 'warn' : state === 'loaded' ? 'ok' : state === 'missing' ? 'warn' : 'off';
       const busy = props.busy === true;
       const act = (label, onClick, opts) => {
         const o = opts || {};
@@ -3165,16 +3962,20 @@ window.__ModuleLoader__.load({
             h('h3', null, m.label || m.modelId || '未命名模型'),
             h('div', { className: 'sub' }, voiceKindLabel(m.kind) + ' · ' + String(m.modelId || '—') + (m.voiceId ? ' · ' + m.voiceId : ''))),
           h('div', { className: 'badges' },
-            h(MemPill, { tone }, voiceModelStateLabel(state)),
+            h(MemPill, { tone }, m.configError ? '配置待恢复' : voiceModelStateLabel(state)),
             active ? h(MemPill, { tone: 'ok' }, '当前') : null)),
+        m.configError ? h(MemErrorBlock, { phase: 'failed', compact: true, error: {
+          code: m.configError.code, message: m.configError.error, hint: m.configError.hint,
+        } }) : null,
         state === 'missing' ? h('div', { className: 'sc-voicec-warn' }, '模型记录在，但工件目录不在；需要导入模型工件，或选择改名/移动后的目录。') : null,
         h('div', { className: 'sc-voicec-actions' },
-          state === 'missing' ? act('导入', () => props.onImport && props.onImport(m)) : null,
+          ['missing', 'idle'].includes(state) ? act('导入 ZIP', () => props.onImport && props.onImport(m)) : null,
           state === 'missing' ? act('重新定位目录', () => props.onRelink && props.onRelink(m), { ghost: true, title: '选择改名/移动后的模型目录' }) : null,
           state !== 'missing' && state !== 'loaded' ? act('启动', () => props.onLoad(m)) : null,
           state === 'loaded' ? act('试合成', () => props.onTest(m)) : null,
-          state !== 'missing' ? act('重新定位', () => props.onRelink && props.onRelink(m), { ghost: true, title: '选择改名/移动后的模型目录' }) : null,
-          state === 'loaded' ? act('停止', () => props.onUnload(m), { ghost: true }) : null,
+          state !== 'missing' ? act('重新定位目录', () => props.onRelink && props.onRelink(m), { ghost: true, title: '选择改名/移动后的模型目录' }) : null,
+          state === 'loaded' || m.configError ? act('停止', () => props.onUnload(m), { ghost: true }) : null,
+          act('解除关联', () => props.onDetach(m), { ghost: true, disabled: !!m.configError || !['missing', 'idle', 'failed'].includes(m.state), title: '保留模型文件、语音环境和服务商配置' }),
           !active ? act('设为当前', () => props.onSelect(m), { ghost: true }) : null));
     }
 
@@ -3233,7 +4034,7 @@ window.__ModuleLoader__.load({
           if (props.onChanged) props.onChanged();
           const data = res.data || {};
           if (data.applied === false) {
-            setSaveNotice({ tone: 'warn', text: '配置已保存，但还没应用到模型：' + String(data.applyError || '先导入/重新定位云端模型') });
+            setSaveNotice({ tone: 'warn', text: '配置已保存，但还没应用到模型：' + String(data.applyError || '先导入/重新定位云端模型') + (data.applyHint ? '；' + String(data.applyHint) : '') });
           } else if (data.applied === true) {
             setSaveNotice({ tone: 'ok', text: '配置已写入 config.toml / voice.json，但当前 8767 仍在用旧配置；点上方「重启云端服务」才生效。' });
           } else {
@@ -3264,7 +4065,9 @@ window.__ModuleLoader__.load({
         });
       };
       const consoleUrl = 'https://console.volcengine.com/speech/new/overview?projectName=default';
-      const apiKeyUrl = 'https://console.volcengine.com/iam/keymanage/';
+      const applicationUrl = 'https://console.volcengine.com/speech/app';
+      const folder = useMemoryAction();
+      const openSource = () => folder.run('打开音色源文件目录', voiceControlApi.openSourceFolder);
       return h('div', { className: 'sc-sect' },
         h('div', { className: 'sc-sect-hd' },
           h('h3', null, '服务商模型'),
@@ -3273,11 +4076,14 @@ window.__ModuleLoader__.load({
               className: 'sc-btn ghost', href: consoleUrl, target: '_blank', rel: 'noopener noreferrer',
               title: '打开火山引擎语音控制台，查 AppID / 音色复刻 ID',
             }, '打开火山引擎控制台'),
+            h('button', { className:'sc-btn ghost', onClick:openSource, disabled:folder.busy }, folder.busy ? '正在打开目录…' : '打开音色源文件目录'),
             providers.length ? h('button', { className: 'sc-btn ghost', onClick: restartCloud, disabled: action.busy }, action.busy ? '重启中…' : '重启云端服务') : null,
             providers.length
               ? h('button', { className: 'sc-btn', onClick: () => beginEdit(providers[0]) }, '配置火山引擎')
               : h('button', { className: 'sc-btn', onClick: beginAdd }, '添加火山引擎'))),
         h('div', { className: 'sc-voicec-note' }, '当前服务商：火山引擎 · 声音复刻 2.0（本地 voxd-cloud / 8767）。'),
+        folder.phase === 'success' ? h('div', {className:'sc-voicec-note', role:'status'}, '已请求系统打开音色目录，请选择 all.wav。') : null,
+        folder.error ? h(MemErrorBlock, {phase:folder.phase, error:folder.error, onRetry:openSource}) : null,
         providers.length ? h('div', { className: 'sc-voicec-providers' },
           providers.map((p) => h('div', { key: p.id, className: 'sc-voicec-provider' },
             h('div', { className: 'hd' },
@@ -3299,7 +4105,7 @@ window.__ModuleLoader__.load({
         open ? h('div', { className: 'sc-voicec-form' },
           h('label', { className: 'sc-voicec-field' }, h('span', null, 'API / Endpoint'), h('input', { className: 'sc-mem-input', value: form.endpoint, onChange: (e) => set('endpoint', e.target.value), disabled: action.busy })),
           h('label', { className: 'sc-voicec-field' }, h('span', null, 'AppID'), h('input', { className: 'sc-mem-input', value: form.appId, placeholder: current && current.hasAppId ? '已保存 ' + String(current.appIdMasked || '') + '（留空保留）' : '火山引擎 AppID', onChange: (e) => set('appId', e.target.value), disabled: action.busy })),
-          h('label', { className: 'sc-voicec-field' }, h('span', null, 'AccessKey'), h('input', { className: 'sc-mem-input', type: 'password', value: form.accessKey, placeholder: current && (current.hasAccessKey || current.hasKey) ? '已保存 ' + String(current.accessKeyMasked || current.keyMasked || '') + '（留空保留）' : '火山引擎 AccessKey', onChange: (e) => set('accessKey', e.target.value), disabled: action.busy })),
+          h('label', { className: 'sc-voicec-field' }, h('span', null, 'AccessKey（应用 Access Token）'), h('input', { className: 'sc-mem-input', type: 'password', value: form.accessKey, placeholder: current && (current.hasAccessKey || current.hasKey) ? '已保存 ' + String(current.accessKeyMasked || current.keyMasked || '') + '（留空保留）' : '语音应用的 Access Token', onChange: (e) => set('accessKey', e.target.value), disabled: action.busy })),
           h('label', { className: 'sc-voicec-field' }, h('span', null, 'Resource ID'), h('input', { className: 'sc-mem-input', value: form.resourceId, onChange: (e) => set('resourceId', e.target.value), disabled: action.busy })),
           h('label', { className: 'sc-voicec-field' }, h('span', null, '音色复刻 ID（speaker）'), h('input', { className: 'sc-mem-input', value: form.speaker, placeholder: '火山声音复刻 ID，不是 age12-cloud', onChange: (e) => set('speaker', e.target.value), disabled: action.busy })),
           h('div', { className: 'sc-voicec-actions' },
@@ -3309,12 +4115,13 @@ window.__ModuleLoader__.load({
           h('div', { className: 'sc-voicec-note' },
             '去哪找：',
             h('a', { href: consoleUrl, target: '_blank', rel: 'noopener noreferrer' }, '火山引擎语音控制台'),
-            '（AppID / 音色复刻 ID） · ',
-            h('a', { href: apiKeyUrl, target: '_blank', rel: 'noopener noreferrer' }, 'API Key 管理'),
-            '（AccessKey）')) : null);
+            '（复刻音色） · ',
+            h('a', { href: applicationUrl, target: '_blank', rel: 'noopener noreferrer' }, '查看语音应用凭据'),
+            '（AppID / Access Token）')) : null);
     }
 
     function VoiceRelinkDialog(props) {
+      const pickPath = useModelPathPicker();
       const model = props.model || null;
       const action = useMemoryAction();
       const [dir, setDir] = useState('');
@@ -3328,7 +4135,7 @@ window.__ModuleLoader__.load({
       const pick = async () => {
         setPicking(true);
         setBrowseError(null);
-        const res = await browseLocalPath({ mode: 'dir', title: '选择改名/移动后的模型目录' });
+        const res = await pickPath({ mode: 'dir', title: '选择改名/移动后的模型目录' });
         setPicking(false);
         if (res && res.ok) { setDir(res.path); return; }
         if (res && res.cancelled) return;
@@ -3366,6 +4173,7 @@ window.__ModuleLoader__.load({
     }
 
     function VoiceImportDialog(props) {
+      const pickPath = useModelPathPicker();
       const seed = props.seed || null;
       const action = useMemoryAction();
       const [form, setForm] = useState({ sourceDir: '', targetDir: '' });
@@ -3373,6 +4181,7 @@ window.__ModuleLoader__.load({
       const [picking, setPicking] = useState('');
       const [deleteSource, setDeleteSource] = useState(false);
       const [force, setForce] = useState(false);
+      const requestRef = useRef(null);
       useEffect(() => {
         setForm({ sourceDir: '', targetDir: '' });
         setBrowseError(null);
@@ -3389,7 +4198,7 @@ window.__ModuleLoader__.load({
       const pick = async (mode, field, title) => {
         setPicking(field);
         setBrowseError(null);
-        const res = await browseLocalPath({ mode, title });
+        const res = await pickPath({ mode, title });
         setPicking('');
         if (res && res.ok) {
           set(field, res.path);
@@ -3410,9 +4219,12 @@ window.__ModuleLoader__.load({
           deleteSource: deleteSource === true,
           model: { id: seed.modelId, kind: seed.kind === 'cloud' ? 'cloud' : 'local', voiceId: seed.voiceId || '', label: seed.label || '' },
         };
-        action.run('导入模型工件', () => voiceControlApi.importModel({ payload })).then((res) => {
+        const fingerprint = JSON.stringify(payload);
+        if (!requestRef.current || requestRef.current.fingerprint !== fingerprint) requestRef.current = { fingerprint, id: 'voice_' + Date.now() + '_' + Math.random().toString(36).slice(2) };
+        action.run('提交后台导入', () => voiceControlApi.submitImport({ payload, requestId: requestRef.current.id })).then((res) => {
           if (!res || !res.ok) return;
           setForce(false);
+          if (props.tasks) props.tasks.reload();
           if (res.data && res.data.sourceDeleted === true) {
             setForm((prev) => Object.assign({}, prev, { sourceDir: '' }));
           }
@@ -3447,44 +4259,50 @@ window.__ModuleLoader__.load({
             h('input', { type: 'checkbox', checked: deleteSource, disabled: busy || !sourceIsZip, onChange: (e) => setDeleteSource(e.target.checked) }),
             '导入成功后删除原 .zip（不可恢复）') : null,
           seed ? h('div', { className: 'sc-voicec-note' }, '只在导入成功后删除；删除失败不影响安装。') : null,
-          seed ? h('div', { className: 'sc-voicec-note' }, '后端是同步长请求，没有进度接口；提交后不要重复点，不要关闭页面。') : h('div', { className: 'sc-voicec-warn' }, '缺少模型标识；请从模型卡片的「导入」进入。'),
-          busy ? h(MemLoading, { label: '正在导入，可能数分钟…' }) : null,
+          seed ? h('div', { className: 'sc-voicec-note' }, '提交后在右下角查看进度，可以关闭弹窗或切换页面；正式替换前可申请取消。') : h('div', { className: 'sc-voicec-warn' }, '缺少模型标识；请从模型卡片的「导入」进入。'),
+          busy ? h(MemLoading, { label: '正在提交后台任务…' }) : null,
           action.error ? h(MemErrorBlock, { phase: action.phase, error: action.error, onRetry: submit }) : null,
           targetExists ? h('div', { className: 'sc-voicec-warn' },
-            h('div', null, '安装目录已有内容。覆盖会删除该目录后再导入。'),
+            h('div', null, '安装目录已有内容。新模型校验通过后才替换，旧目录会保留为备份；失败时尝试恢复旧模型。'),
             h('button', {
               className: 'sc-btn danger',
               onClick: () => {
                 if (typeof window !== 'undefined' && typeof window.confirm === 'function'
-                  && !window.confirm('覆盖会删除安装目录现有内容，确定？')) return;
+                  && !window.confirm('确认替换安装目录？新模型先校验，旧目录会保留为备份。')) return;
                 setForce(true);
                 submit(true);
               },
             }, '覆盖并重试')) : null,
-          result ? h('div', { className: 'sc-voicec-note' }, result.sourceDeleted === true
+          result ? h('div', { className: 'sc-voicec-note' }, result.job ? '后台任务已接收，请在右下角查看结果。接收任务不代表安装完成。' : result.sourceDeleted === true
             ? '导入成功；原 .zip 已删除。'
             : result.sourceDeleted === false && result.sourceDeleteError
               ? '导入成功；但原 .zip 删除失败：' + String(result.sourceDeleteError)
               : '导入成功；后端模型状态已刷新。') : null,
+          result && result.warning ? h('div', { className: 'sc-voicec-warn' },
+            String(result.warning.message || '导入已提交，仍有事项需要处理') + ' · ' + String(result.warning.hint || '检查导入恢复标记')) : null,
           h('div', { className: 'sc-modal-actions' },
             h('button', { className: 'sc-btn ghost', onClick: props.onClose, disabled: busy }, '关闭'),
-            h('button', { className: 'sc-btn', onClick: submit, disabled: !seed || busy || !form.sourceDir.trim() || !form.targetDir.trim() }, busy ? '导入中…' : '开始导入'))));
+            h('button', { className: 'sc-btn', onClick: () => submit(), disabled: !seed || busy || !!result?.job || !form.sourceDir.trim() || !form.targetDir.trim() }, busy ? '提交中…' : '后台导入'))));
     }
 
     function VoiceSynthDialog(props) {
       const action = useMemoryAction();
       const [text, setText] = useState('你好呀，语音模型已经装好了。');
       const [playing, setPlaying] = useState(false);
+      const [playPending, setPlayPending] = useState(false);
       const [playError, setPlayError] = useState('');
       const audioRef = useRef(null);
       const urlRef = useRef('');
+      const requestRef = useRef(null);
       const result = action.phase === 'success' ? action.data : null;
       const audioData = result && result.bytes && Array.isArray(result.bytes.data) ? result.bytes.data : null;
       const byteCount = audioData ? audioData.length : (result && typeof result.bytes === 'number' ? result.bytes : null);
       const stopAudio = () => {
         const audio = audioRef.current;
-        if (audio) { try { audio.pause(); } catch (error) { /* 忽略 */ } }
+        if (audio) { audio.onended = null; audio.onerror = null; try { audio.pause(); } catch (error) { /* 忽略 */ } }
+        audioRef.current = null;
         setPlaying(false);
+        setPlayPending(false);
       };
       const cleanupAudio = () => {
         stopAudio();
@@ -3494,34 +4312,42 @@ window.__ModuleLoader__.load({
         }
         audioRef.current = null;
       };
-      useEffect(() => () => cleanupAudio(), []);
+      const close = () => { requestRef.current?.abort(); cleanupAudio(); props.onClose(); };
+      useEffect(() => () => { requestRef.current?.abort(); cleanupAudio(); }, []);
       const run = () => {
-        if (!text.trim()) return;
+        if (!text.trim() || action.busy || requestRef.current) return;
         cleanupAudio();
         setPlayError('');
-        action.run('试合成', () => voiceControlApi.probe({ modelId: props.model.modelId, text: text.trim() }));
+        action.run('试合成', () => {
+          const controller = new AbortController(); requestRef.current = controller;
+          return voiceControlApi.probe({ modelId: props.model.modelId, text: text.trim(), signal: controller.signal })
+            .finally(() => { if (requestRef.current === controller) requestRef.current = null; });
+        });
       };
       const play = () => {
         if (!audioData || !audioData.length) { setPlayError('后端没有返回可播放的音频数据'); return; }
         cleanupAudio();
         try {
-          const blob = new Blob([new Uint8Array(audioData)], { type: 'audio/wav' });
+          const mimeType = /^audio\/[a-z0-9.+-]+$/i.test(result.mimeType || '') ? result.mimeType : 'application/octet-stream';
+          const blob = new Blob([new Uint8Array(audioData)], { type: mimeType });
           const url = URL.createObjectURL(blob);
           urlRef.current = url;
           const audio = new Audio(url);
           audioRef.current = audio;
-          audio.onended = () => setPlaying(false);
-          audio.onerror = () => { setPlaying(false); setPlayError('音频播放失败'); };
+          audio.onended = () => { if (audioRef.current === audio) stopAudio(); };
+          audio.onerror = () => { if (audioRef.current === audio) { stopAudio(); setPlayError('音频播放失败，可以重试播放；不必重新合成'); } };
+          setPlayPending(true);
           const p = audio.play();
-          if (p && typeof p.catch === 'function') p.catch(() => { setPlaying(false); setPlayError('浏览器拒绝了播放，请再点一次'); });
-          setPlaying(true);
+          Promise.resolve(p).then(() => { if (audioRef.current === audio) { setPlaying(true); setPlayPending(false); } }, () => {
+            if (audioRef.current === audio) { stopAudio(); setPlayError('浏览器未能播放，请再点一次播放；不必重新合成'); }
+          });
           setPlayError('');
         } catch (error) {
-          setPlaying(false);
+          cleanupAudio();
           setPlayError('无法创建音频播放：' + String(error && error.message ? error.message : error));
         }
       };
-      return h('div', { className: 'sc-modal-mask', onClick: action.busy ? null : () => { cleanupAudio(); props.onClose(); } },
+      return h('div', { className: 'sc-modal-mask', onClick: close, onContextMenu: (event) => { event.preventDefault(); event.stopPropagation(); close(); } },
         h('div', { className: 'sc-modal', onClick: (e) => e.stopPropagation() },
           h('h3', null, '试合成 · 不发消息'),
           h('div', { className: 'sub' }, String(props.model.label || props.model.modelId) + '：只在本机试听，不发送到任何聊天。'),
@@ -3529,21 +4355,25 @@ window.__ModuleLoader__.load({
           h('label', { className: 'sc-voicec-field' }, h('span', null, '文本'), h('input', { className: 'sc-mem-input', value: text, maxLength: 200, disabled: action.busy, onChange: (e) => setText(e.target.value) })),
           h('div', { className: 'sc-voicec-note' }, audioData ? '后端返回了音频数据；点「播放试音」在本机播放。' : '合成后返回字节/时长；如果后端没有带音频数据，播放按钮会禁用。'),
           action.busy ? h(MemLoading, { label: '正在合成…' }) : null,
+          action.busy ? h('div', { className: 'sc-voicec-note' }, '可以关闭窗口停止等待；服务商可能仍在处理请求，关闭不保证取消计费。') : null,
           action.error ? h(MemErrorBlock, { phase: action.phase, error: action.error, onRetry: run }) : null,
           playError ? h('div', { className: 'sc-voicec-warn' }, playError) : null,
           result ? h('div', { className: 'sc-voicec-result' },
             h('span', null, '字节 ' + String(byteCount != null ? byteCount : '?')),
             h('span', null, '时长 ' + (result.durationMs != null ? String(result.durationMs) + ' ms' : '?'))) : null,
           h('div', { className: 'sc-modal-actions' },
-            h('button', { className: 'sc-btn ghost', onClick: () => { cleanupAudio(); props.onClose(); }, disabled: action.busy }, '关闭'),
-            h('button', { className: 'sc-btn', onClick: playing ? stopAudio : play, disabled: action.busy || !audioData }, playing ? '停止播放' : '播放试音'),
+            h('button', { className: 'sc-btn ghost', onClick: close }, action.busy ? '停止等待并关闭' : '关闭'),
+            h('button', { className: 'sc-btn', onClick: playing ? stopAudio : play, disabled: action.busy || playPending || !audioData }, playPending ? '正在准备播放…' : playing ? '停止播放' : '播放试音'),
             h('button', { className: 'sc-btn', onClick: run, disabled: action.busy || !text.trim() }, action.busy ? '合成中…' : '开始试合成'))));
     }
 
     function VoiceControlPage(props) {
       const statusRes = useMemoryLoad((signal) => voiceControlApi.status({ signal }), []);
+      const taskVersion = (props.tasks?.items || []).map((j)=>j.jobId+':'+j.state).join('|');
+      useEffect(()=>{ statusRes.reload(); },[taskVersion]);
       const action = useMemoryAction();
       const [notice, setNotice] = useState(null);
+      useEffect(() => { if (action.phase === 'unknown' && statusRes.phase === 'ready' && statusRes.at > action.at) action.reset(); }, [statusRes.at, statusRes.phase]);
       const [testModel, setTestModel] = useState(null);
       const [importSeed, setImportSeed] = useState(null);
       const [importOpen, setImportOpen] = useState(false);
@@ -3591,6 +4421,7 @@ window.__ModuleLoader__.load({
         if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm('停止会关闭这个模型服务；确定？')) return;
         runModel('停止 ' + (m.label || m.modelId), () => voiceControlApi.unload({ modelId: m.modelId }), '已停止。');
       };
+      const detachModel = (m) => runModel('解除关联', () => voiceControlApi.detach({ modelId: m.modelId }), '已解除关联，模型文件和语音环境已保留。');
       const selectModel = (m) => runModel('设为当前：' + (m.label || m.modelId), () => voiceControlApi.select({ modelId: m.modelId }), '已切换当前模型。');
       const enforceSingle = () => {
         if (loadedModels.length < 2) return;
@@ -3625,7 +4456,7 @@ window.__ModuleLoader__.load({
         h('span', { className: 'sc-spacer' }),
         h(MemSource, { phase: statusRes.phase, at: statusRes.at, note: '/surfcore-api/voice' }),
         h('button', { className: 'sc-btn ghost', onClick: reload, disabled: statusRes.phase === 'loading' }, '刷新'));
-      const shell = (body) => h('div', { className: 'sc-page' }, header, body, h('button', { className: 'sc-backlink', onClick: props.onBack }, '← 返回'));
+      const shell = (body) => h('div', { className: 'sc-page' }, header, h(ModelResourceEntry), body, h('button', { className: 'sc-backlink', onClick: props.onBack }, '← 返回'));
 
       if (statusRes.phase === 'loading' && !statusRes.data) return shell(h(MemLoading, { label: '正在读取语音控制面…' }));
       if (!statusRes.data && statusRes.error) {
@@ -3652,25 +4483,109 @@ window.__ModuleLoader__.load({
         loadedModels.length > 1 ? h('div', { className: 'sc-voicec-warn' },
           h('div', null, '检测到 ' + loadedModels.length + ' 个模型同时启动；语音模型应互斥，只保留一个。'),
           h('button', { className: 'sc-btn danger', onClick: enforceSingle }, '只保留当前模型')) : null,
-        action.error ? h('div', { className: 'sc-voicec-notice err' }, h(MemErrorBlock, { phase: action.phase, error: action.error, onRetry: action.reset, retryLabel: '关闭' })) : null,
+        action.error ? h('div', { className: 'sc-voicec-notice err' }, h(MemErrorBlock, { phase: action.phase, error: action.error, onRetry: action.phase === 'unknown' ? reload : action.reset, retryLabel: action.phase === 'unknown' ? '刷新状态' : '关闭' })) : null,
         statusRes.error && statusRes.data ? h('div', { className: 'sc-voicec-notice err' }, h(MemErrorBlock, { phase: statusRes.phase, error: statusRes.error, compact: true, onRetry: reload })) : null,
         h('div', { className: 'sc-sect' },
           h('div', { className: 'sc-sect-hd' }, h('h3', null, '模型')),
           models.length ? h('div', { className: 'sc-voicec-grid' }, models.map((m) => h(VoiceModelCard, {
-            key: m.modelId, model: m, active, busy: action.busy,
+            key: m.modelId, model: m, active, onDetach: detachModel, busy: action.busy || action.phase === 'unknown' || statusRes.phase !== 'ready',
             onLoad: loadModel, onUnload: unloadModel, onSelect: selectModel, onTest: setTestModel, onImport: openImport, onRelink: openRelink,
-          }))) : h('div', { className: 'sc-voicec-empty' }, '后端还没有模型记录。')),
+          }))) : h('div', { className: 'sc-voicec-empty' }, '暂无已登记的模型。'),
+          statusRes.phase === 'ready' && Array.isArray(statusRes.data.models) ? h('div', { className: 'sc-voicec-actions' }, [
+            { modelId: 'local', kind: 'local', voiceId: 'loli12-gsv', label: '本地音色' },
+            { modelId: 'cloud', kind: 'cloud', voiceId: 'age12-cloud', label: '服务商音色' },
+          ].filter(seed => !models.some(m => m.modelId === seed.modelId)).map(seed => h('button', {
+            key: seed.modelId, className: 'sc-btn', disabled: action.busy || action.phase === 'unknown', onClick: () => openImport(seed),
+          }, seed.kind === 'local' ? '导入本地语音 ZIP' : '导入服务商语音 ZIP'))) : null),
         h(VoiceProviderPanel, { providers, onChanged }),
         testModel ? h(VoiceSynthDialog, { model: testModel, onClose: () => setTestModel(null) }) : null,
-        importOpen && importSeed ? h(VoiceImportDialog, { seed: importSeed, onClose: () => setImportOpen(false), onChanged }) : null,
+        importOpen && importSeed ? h(VoiceImportDialog, { seed: importSeed, tasks: props.tasks, onClose: () => setImportOpen(false), onChanged }) : null,
         relinkOpen && relinkTarget ? h(VoiceRelinkDialog, { model: relinkTarget, onClose: () => setRelinkOpen(false), onChanged }) : null));
     }
+
+    const lexiconApi = createLexiconApi(memRequest);
+    function LexiconCandidate({ item, disabled, onReview }) {
+      const [meaning, setMeaning] = useState('');
+      return h('div', { className: 'sc-sect sc-lexicon-card' },
+        h('h3', null, item.word),
+        h('div', { className: 'sc-mem-count' }, '出现 ' + (item.hits || 1) + ' 次'),
+        item.context ? h('p', null, item.context) : h('p', { className: 'sc-mem-note' }, '没有附带语境，请确认你理解这个词再学习。'),
+        Array.isArray(item.evidence) && item.evidence.some((e) => e.text) ? h('details', null, h('summary', null, '查看语料'),
+          item.evidence.filter((e) => e.text).map((e, i) => h('p', { key: i }, String(e.text)))) : null,
+        h('label', { className: 'sc-voicec-field' }, h('span', null, '这个词是什么意思？'),
+          h('input', { className: 'sc-mem-input', 'aria-label': item.word + '的含义', value: meaning, maxLength: 120, disabled,
+            placeholder: '填写含义，确认后才会用于表达', onChange: (event) => setMeaning(event.target.value) })),
+        h('div', { className: 'sc-mem-toolbar' },
+          h('button', { className: 'sc-btn primary', disabled: disabled || !meaning.trim(), onClick: () => onReview('confirm', item.word, meaning.trim()) }, '确认学习'),
+          h('button', { className: 'sc-btn ghost', disabled, onClick: () => onReview('reject', item.word) }, '不学习')));
+    }
+    function LexiconPage({ onBack, api = lexiconApi }) {
+      const [section, setSection] = useState('pending');
+      const [query, setQuery] = useState(''), [draft, setDraft] = useState('');
+      const [cursors, setCursors] = useState(['']);
+      const action = useMemoryAction(); const alive = useRef(true), controller = useRef(null);
+      const cursor = cursors[cursors.length - 1];
+      const resource = useMemoryLoad((signal) => api.list({ section, q: query, cursor, limit: 25 }, signal), [section, query, cursor]);
+      useEffect(() => { alive.current = true; return () => { alive.current = false; if (controller.current) controller.current.abort(); }; }, []);
+      const fresh = resource.phase === 'ready' || resource.phase === 'empty';
+      const data = fresh ? resource.data : null;
+      const refresh = () => { action.reset(); if (cursor) setCursors(['']); else resource.reload(); };
+      const review = (operation, word, meaning) => {
+        if (!data || !data.writable || action.busy || action.phase === 'unknown') return;
+        action.run(operation === 'confirm' ? '学习「' + word + '」' : '忽略「' + word + '」', () => {
+          controller.current = new AbortController();
+          return api[operation]({ word, meaning, revision: data.revision }, controller.current.signal);
+        }).then((out) => {
+          if (!alive.current || !out || !out.ok) return;
+          if (cursor) setCursors(['']); else resource.reload();
+        });
+      };
+      return h('div', { className: 'sc-page' },
+        h('div', { className: 'top' }, h('h2', null, '词库'), h('span', { className: 'en' }, 'LEXICON')),
+        h('div', { className: 'note' }, '审核遇到的词语。只有确认过含义的词，才会用于表达。'),
+        h('div', { className: 'sc-mem-toolbar' },
+          ['pending', 'confirmed'].map((value) => h('button', { key: value, className: 'sc-btn ' + (section === value ? 'primary' : 'ghost'), disabled: action.busy,
+            onClick: () => { setSection(value); setCursors(['']); action.reset(); } }, value === 'pending' ? '待学习' : '已学会')),
+          h('button', { className: 'sc-btn ghost', disabled: action.busy || resource.phase === 'loading', onClick: refresh }, '刷新')),
+        h('div', { className: 'sc-mem-toolbar' },
+          h('input', { className: 'sc-mem-input', 'aria-label': '筛选词语', value: draft, maxLength: 80, disabled: action.busy, placeholder: '搜索词语或含义', onChange: (event) => setDraft(event.target.value) }),
+          h('button', { className: 'sc-btn ghost', disabled: action.busy, onClick: () => { setQuery(draft.trim()); setCursors(['']); } }, '筛选')),
+        action.phase === 'submitting' ? h('div', { className: 'sc-mem-banner' }, '正在保存审核结果…') : null,
+        action.phase === 'success' ? h('div', { className: 'sc-mem-banner' }, action.label + '：已保存') : null,
+        action.error ? h(MemErrorBlock, { phase: action.phase, error: action.error, onRetry: refresh, retryLabel: '刷新核对' }) : null,
+        resource.error ? h(MemErrorBlock, { phase: resource.phase, error: resource.error, onRetry: refresh, retryLabel: '刷新词库' }) : null,
+        resource.phase === 'loading' ? h('div', { className: 'sc-mem-state' }, '正在读取词库…') : null,
+        data ? h('div', null,
+          h('p', { className: 'sc-mem-count' }, '待学习 ' + data.counts.candidates + ' · 已学会 ' + data.counts.confirmed + ' · 本次筛选 ' + data.total + ' 项'),
+          !data.writable ? h('div', { className: 'sc-mem-banner warn' }, '内核处于写保护，只能查看。请先处理状态文件错误，再重新启动。') : null,
+          !data.items.length ? h('div', { className: 'sc-mem-state' }, query ? '没有匹配的词语。' : section === 'pending' ? '还没有待审核词语。遇到不熟悉的用语并产生候选后，会显示在这里。' : '还没有确认学会的词语。') : null,
+          data.items.map((item) => section === 'pending'
+            ? h(LexiconCandidate, { key: item.word, item, disabled: !data.writable || action.busy || action.phase === 'unknown', onReview: review })
+            : h('div', { className: 'sc-sect sc-lexicon-card', key: item.word }, h('h3', null, item.word), h('p', null, item.meaning))),
+          h('div', { className: 'sc-mem-toolbar' },
+            h('button', { className: 'sc-btn ghost', disabled: cursors.length <= 1 || action.busy, onClick: () => setCursors((prev) => prev.slice(0, -1)) }, '上一页'),
+            h('span', { className: 'sc-mem-count' }, '第 ' + cursors.length + ' 页'),
+            h('button', { className: 'sc-btn ghost', disabled: !data.nextCursor || action.busy, onClick: () => setCursors((prev) => prev.concat(data.nextCursor)) }, '下一页'))) : null,
+        h('button', { className: 'sc-backlink', onClick: onBack }, '← 返回'));
+    }
+
+    /* __BRAIN_PAGE__ */
+    /* __REFLEX_PAGE__ */
+    /* __PICTURES_PAGE__ */
+    /* __IMAGE_PAGE__ */
+    /* __SENSES_PAGE__ */
 
     /* 区块页（真数据：能力 + 设置） */
     function BlockPage(props) {
       const { block, onBack } = props;
-      if (block.id === 'memory') return h(MemoryPage, { block, onBack });
-      if (block.id === 'voice') return h(VoiceControlPage, { block, onBack });
+      if (block.id === 'reflex') return h(ReflexPage, { onBack });
+      if (block.id === 'memory') return h(MemoryPage, { block, onBack, tasks: props.tasks, onGuideVisible: props.onMemoryGuideVisible });
+      if (block.id === 'voice') return h(VoiceControlPage, { block, onBack, tasks: props.voiceTasks });
+      if (block.id === 'lexicon') return h(LexiconPage, { onBack });
+      if (block.id === 'expression') return h(BrainPage, { onBack });
+      if (block.id === 'image-generation') return h(ImageGenerationPage, { onBack, tasks: props.imageTasks, modelTasks: props.imageModelTasks });
+      if (block.id === 'sticker') return h(PictureLibraryPage, { onBack });
+      if (block.id === 'sense-vision' || block.id === 'sense-hearing') return h(SensesPage, { key: block.id, kind: block.id === 'sense-vision' ? 'vision' : 'hearing', tasks: props.sensesTasks, modelTasks: props.senseModelTasks, draft: props.sensesDraft, onOpenSense: props.onOpenSense, onBack });
       const caps = capOf(block.id);
       const sets = settingsOf(block.id);
       const done = caps.filter((c) => c.status === 'done').length;
@@ -3706,30 +4621,32 @@ window.__ModuleLoader__.load({
 
     /* ┢�┢� 组页：一个入口下的区块（意识/记忆/感官/其他） ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢� */
     function GroupPage(props) {
-      const { group, onOpen, onBack } = props;
+      const { group, onOpen, onOpenGroup, onBack } = props;
+      if (group.id === SETTINGS_GROUP.id) return h(KernelAbilitiesPage,{onBack});
       const blocks = group.blocks.map((id) => BLOCKS.find((b) => b.id === id)).filter(Boolean);
-      const caps = blocks.reduce((n, b) => n + capOf(b.id).length, 0);
+      const childGroups = (group.groups || []).map(findGroup).filter(Boolean);
       return h('div', { className: 'sc-page' },
         h('div', { className: 'top' },
           h('h2', { style: { color: `hsl(${group.hue} 95% 80%)` } }, group.name),
           h('span', { className: 'en' }, group.en),
-          h('span', { className: 'sc-badge' }, `${blocks.length} 块 · ${caps} 项`)),
-        group.id === 'other' ? null : h('div', { className: 'note' }, group.note),
+          h('span', { className: 'sc-badge' }, `${blocks.length + childGroups.length} 项`)),
+        h('div', { className: 'note' }, group.note),
         h('div', { className: 'sc-group-grid' },
           blocks.map((bk) => h('button', {
             key: bk.id, className: 'sc-subblock', onClick: () => onOpen(bk.id), title: bk.note,
           },
             h('span', { className: 'nm' }, bk.name),
             h('span', { className: 'en' }, bk.en),
-            h('span', { className: 'ct' }, capOf(bk.id).length + ' 项')))),
-        h('div', { className: 'sc-group-note' }, '同一套四段：这里只是区块入口，点进去才是该块的能力/设置。'),
+            h('span', { className: 'g-sub' }, bk.note))),
+          childGroups.map((g) => h('button', { key: g.id, className: 'sc-subblock', onClick: () => onOpenGroup(g.id) },
+            h('span', { className: 'nm' }, g.name), h('span', { className: 'en' }, g.en), h('span', { className: 'g-sub' }, '生图 · 图储')))),
         h('button', { className: 'sc-backlink', onClick: onBack }, '← 返回'),
       );
     }
 
     /* ┢�┢� 星环：��配�?┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢� */
     function Galaxy(props) {
-      const { adapters, meta, onOpen } = props;
+      const { adapters, phase, onOpen } = props;
       const canvasRef = useRef(null);
       useStars(canvasRef);
       const nodesRef = useRef([]);
@@ -3784,14 +4701,16 @@ window.__ModuleLoader__.load({
           h('div', { className: 'ring' }),
           h('div', { className: 'big' }, '大适配器'),
           h('div', { className: 'sub' }, 'BIG ADAPTER'),
-          h('div', { className: 'note' }, `接手 ${adapters.length} 个小适配器 · 协议 v${meta.protocol}`),
-          h('div', { className: 'sub', style: { marginTop: 8 } }, `已启用 ${adapters.filter((a) => a.enabled).length}/${adapters.length}`)),
+          h('div', { className: 'note' }, phase==='ready'?`轨道上的模块 ${adapters.length} 个`:phase==='loading'?'正在读取模块…':'模块列表暂时无法确认'),
+          h('div', { className: 'sub', style: { marginTop: 8 } }, phase==='ready'?`运行中 ${adapters.filter(a=>a.state==='running').length} 个`:'')),
         adapters.map((a, i) => h('div', {
           key: a.id,
           ref: (el) => { nodesRef.current[i] = el; },
-          className: `sc-node${a.enabled ? '' : ' off'}`,
+          className: `sc-node${a.state==='running' ? '' : ' off'}`,
           onMouseEnter: () => setHovered(a.id),
           onMouseLeave: () => setHovered(null),
+          role:'button',tabIndex:0,'aria-label':'进入模块 '+a.id,
+          onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpen(a.id);}},
           onClick: () => onOpen(a.id),
           title: `${a.name} v${a.version}`,
         },
@@ -3804,107 +4723,57 @@ window.__ModuleLoader__.load({
             h('h4', null, a.name),
             h('div', { className: 'kv' }, h('span', null, '发布人'), h('b', null, a.publisher)),
             h('div', { className: 'kv' }, h('span', null, '版本'), h('b', null, `v${a.version}`)),
-            h('div', { className: 'kv' }, h('span', null, '协议'), h('b', null, `v${a.protocol}`)),
-            h('div', { className: 'kv' }, h('span', null, '信任'), h('b', null, (a.trust || []).join(', ') || '—')),
-            h('div', { className: 'kv' }, h('span', null, '状态'), h('b', null, a.enabled ? '已启用' : '未启用')),
+            h('div', { className: 'kv' }, h('span', null, '状态'), h('b', null, moduleStateLabel(a.state))),
             h('button', { className: 'go', onClick: () => onOpen(a.id) }, '进入模块 →'));
         })() : null,
         h('div', { className: 'sc-legend' },
-          h('div', null, h('i'), '已启用'),
-          h('div', null, h('i', { className: 'off' }), '未启用'),
+          h('div', null, h('i'), '运行中'),
+          h('div', null, h('i', { className: 'off' }), '其他状态'),
           h('div', null, `轨道容量 ${LANE_TOTAL} 位（3 圈）· 更多自动进外层星团`)),
       );
     }
 
     /* ┢�┢� 扩展栏：可展弢�/收起；导�?zip；加�?收回轨道 ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢� */
     function Rail(props) {
-      const {
-        open, onToggle, packs, imports, hidden, onToggleHidden,
-        picked, onPick, onCopy, toast,
-      } = props;
-      const fileRef = useRef(null);
-
-      const row = (key, name, meta, badge, hiddenNow, actionLabel, onAct, warn) => h('div', {
-        key,
-        className: 'sc-item' + (hiddenNow ? ' off' : ''),
-      },
-        h('div', { className: 'col' },
-          h('div', { className: 'nm' }, name),
-          h('div', { className: 'mt' }, meta),
-          badge ? h('span', { className: 'badge' }, badge) : null),
-        h('button', {
-          className: 'act' + (warn ? ' warn' : ''),
-          onClick: onAct,
-        }, actionLabel));
-
-      const rows = [];
-
-      /* 待导入：用户刚��的 / imports/ 目录里已有的 */
-      picked.forEach((f) => {
-        rows.push(row('picked-' + f.name, f.name, Math.max(1, Math.round(f.bytes / 1024)) + ' KB · 刚选择', '待导入',
-          false, '复制命令', () => onCopy(f.name, 'picked'), false));
-      });
-      imports.forEach((f) => {
-        if (picked.some((x) => x.name === f.file)) return;
-        rows.push(row('zip-' + f.file, f.file, f.at + ' · imports/', '待导入',
-          false, '复制命令', () => onCopy(f.file, 'zip'), false));
-      });
-
-      /* 已安装的包 */
-      packs.forEach((a) => {
-        const isHidden = hidden.includes(a.id);
-        rows.push(row('pack-' + a.id, a.name, 'v' + a.version + ' · ' + a.publisher,
-          a.enabled ? '已启用' : '未启用', isHidden,
-          isHidden ? '加入轨道' : '收回', () => onToggleHidden(a.id), !isHidden));
-      });
-
-      return h('div', { className: 'sc-rail' + (open ? ' open' : '') },
-        h('div', { className: 'sc-rail-tab', onClick: onToggle, title: open ? '收起' : '展开扩展列表' },
-          h('span', { className: 'n' }, String(packs.length + imports.length + picked.length)),
-          h('span', null, '扩展')),
-        open ? h('div', { className: 'sc-rail-body' },
-          h('div', { className: 'sc-rail-hd' },
-            h('span', { className: 't' }, '扩展 / EXTENSIONS'),
-            h('span', { className: 'x', onClick: onToggle, title: '收起来' }, '✕')),
-          h('button', { className: 'sc-import', onClick: () => fileRef.current && fileRef.current.click() },
-            '＋ 导入 zip'),
-          h('input', {
-            ref: fileRef, type: 'file', accept: '.zip', multiple: true,
-            style: { display: 'none' },
-            onChange: (e) => {
-              const files = Array.from(e.target.files || []).map((f) => ({ name: f.name, bytes: f.size }));
-              if (files.length) onPick(files);
-              e.target.value = '';
-            },
-          }),
-          h('div', { className: 'sc-rail-list' }, rows.length ? rows : h('div', { className: 'sc-rail-tip' }, '还没有扩展')),
-          h('div', { className: 'sc-toast' }, toast || ''),
-          h('div', { className: 'sc-rail-tip' },
-            '「加入轨道」只控制界面显示；真正装包要在仓库跑：',
-            h('div', { style: { color: '#7fb6d9' } }, 'node tools/cli.mjs pack import <zip>')))
-        : null);
+      const {open,onToggle,hidden,onToggleHidden,list} = props;
+      const removal=useRef(null), [removing,setRemoving]=useState(''), [message,setMessage]=useState('');
+      useEffect(()=>()=>removal.current?.abort(),[]);
+      async function remove(row) {
+        if (removal.current || !window.confirm('卸载「'+row.identity.name+'」？运行中的模块会先停用，旧文件会保留在隔离目录。')) return;
+        const ctrl=new AbortController(); removal.current=ctrl; setRemoving(row.packId); setMessage('正在卸载…');
+        try {
+          const result=await memRequest('/remove',{base:'/surfcore-api/packs',domain:'packs',label:'卸载扩展',method:'POST',
+            signal:ctrl.signal,body:{name:row.identity.name,digest:row.digest,ack:true}});
+          if (!ctrl.signal.aborted) {
+            const receipt=result.raw??result.data;
+            setMessage(result.ok && receipt?.state==='removed' && receipt.packId===row.packId ? '已卸载 '+row.identity.name :
+              [result.error?.message || '卸载结果暂时无法确认',result.error?.hint].filter(Boolean).join(' · '));
+            notifyModuleChange();
+          }
+        } finally {removal.current=null;setRemoving('');}
+      }
+      return h('div',{className:'sc-rail'+(open?' open':'')},
+        h('button',{type:'button',className:'sc-rail-tab',onClick:onToggle,'aria-expanded':open},'扩展'),
+        open && h('div',{className:'sc-rail-body'},
+          h('div',{className:'sc-rail-hd'},h('span',{className:'t'},'扩展 / EXTENSIONS'),
+            h(ExtensionZipInstall),
+            h('button',{type:'button',className:'x','aria-label':'收起扩展列表',onClick:onToggle},'✕')),
+          h('div',{className:'sc-rail-list','aria-label':'已导入模块'},
+            !hidden && h('p',{className:'sc-rail-tip'},'轨道选择无法读取。选择一颗星球恢复轨道，其余星球可逐个加入。'),
+            list.rows.map(row=>{
+              return h('div',{className:'sc-item',key:row.packId},h('div',{className:'col'},
+                h('div',{className:'nm'},row.identity.name),h('div',{className:'mt'},row.identity.publisher+' · v'+row.identity.version)),
+                h('button',{className:'act',onClick:()=>onToggleHidden(row.packId)},!hidden?'恢复并加入轨道':hidden.includes(row.packId)?'加入轨道':'收回'),
+                h('button',{className:'act warn',disabled:!!removing,onClick:()=>remove(row)},'卸载'));
+            }),
+            message && h('p',{className:'sc-rail-tip',role:'status'},message),
+            !list.rows.length && h('p',{className:'sc-rail-tip',role:'status'},
+              list.phase==='ready'?'尚未导入模块':list.phase==='loading'?'正在读取模块列表…':
+                [list.error?.message || '暂时无法读取模块列表。',list.error?.hint,list.error?.code].filter(Boolean).join(' · '),
+              list.phase==='unknown' && h('button',{className:'act',onClick:list.refresh},'刷新列表')))));
     }
 
     /* ┢�┢� 模块页（占位�?┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢� */
-    function ModulePage(props) {
-      const { adapter, onBack } = props;
-      return h('div', { className: 'sc-module' },
-        h('div', { className: 'sub' }, '小适配器 · 对应的模块'),
-        h('h2', null, adapter.name),
-        h('div', { className: 'sc-chips' },
-          h('span', { className: 'sc-chip' }, `发布人 ${adapter.publisher}`),
-          h('span', { className: 'sc-chip' }, `版本 v${adapter.version}`),
-          h('span', { className: 'sc-chip' }, `协议 v${adapter.protocol}`),
-          h('span', { className: 'sc-chip' }, adapter.enabled ? '已启用' : '未启用'),
-          (adapter.trust || []).map((t) => h('span', { key: t, className: 'sc-chip' }, `信任 ${t}`))),
-        h('div', { className: 'sc-box' },
-          h('p', null, '这个模块的界面还没做。'),
-          h('p', null, `它声明了入口 ${adapter.entry || '—'}；需要的能力：${(adapter.requires || []).join('、') || '无'}。`),
-          h('p', null, '按四段刚性：契约写在这个小适配器里；它的模块本体只处理这个平台自己的规矩。'),
-          h('button', { className: 'sc-backlink', onClick: onBack }, '← 返回')),
-      );
-    }
-
     /* ┢�┢� 兜底 ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢� */
     class Boundary extends React.Component {
       constructor(props) { super(props); this.state = { error: null }; }
@@ -3924,43 +4793,142 @@ window.__ModuleLoader__.load({
     }
 
     /* ┢�┢� 面板 ┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢�┢� */
-    function Panel() {
+    const backgroundSceneForView = (currentView) => currentView === 'kernel' ? 'home'
+      : ['inside', 'group', 'block', 'nexus', 'worldview'].includes(currentView) ? 'kernel' : 'extensions';
+
+    const BG_LIVE_STILL = (() => {
+      try { return (typeof window !== 'undefined' && typeof window.matchMedia === 'function') ? window.matchMedia('(prefers-reduced-motion: reduce)') : null; }
+      catch { return null; }
+    })();
+    /* 四方向原速视频控制器；仅前端表现，不涉及内核运行状态。 */
+    /* __SHIFT_LIB__ */
+    /* __BACKGROUND_VIDEO_LIB__ */
+
+    function BackgroundTaskTray({ visible, children }) {
+      const [collapsed, setCollapsed] = useState(false);   /* 画框宽度固定，默认展开，不再看窗口宽度 */
+      if (!visible) return null;
+      return h('div', { className: 'sc-background-docks', onContextMenu: e => e.stopPropagation() },
+        h('button', { className: 'sc-btn ghost sc-background-toggle', 'aria-expanded': !collapsed, onClick: () => setCollapsed(!collapsed) }, collapsed ? '展开后台面板' : '收起后台面板'),
+        h('div', { style: { display: collapsed ? 'none' : 'contents' } }, children));
+    }
+
+    function Panel({ onDismiss, detailTarget } = {}) {
+      const viewportRef = useRef(null);
+      useFrameFit(viewportRef);
+      const frameRef = useRef(null);
+      const memoryTasks = useMemoryTasks();
+      const voiceTasks = useVoiceTasks();
+      const imageTasks = useImageTasks();
+      const imageModelTasks = useImageModelTasks();
+      const sensesTasks = useSensesTasks();
+      const senseModelTasks = useSenseModelTasks();
+      const sensesDraft = useSensesDraft();
       /* 视图栈：kernel �?inside �?block �?kernel �?adapters �?module */
       const [view, setView] = useState('kernel');
+      const [memoryNode, setMemoryNode] = useState('世界观');
+      const [reflexFace, setReflexFace] = useState('consciousness');
       const [phase, setPhase] = useState(null);
       const [closing, setClosing] = useState(false);   // 关闭内核时的前倾动画
       const [railOpen, setRailOpen] = useState(false);
-      const [picked, setPicked] = useState([]);
-      const [toast, setToast] = useState('');
-      const [hidden, setHidden] = useState(() => {
-        try { return JSON.parse(localStorage.getItem('surfcore.hidden') || '[]'); } catch { return []; }
-      });
+      const [hidden, setHidden] = useState(readHiddenPlanets);
+      useEffect(()=>{
+        const sync=e=>{if(e.key==='surfcore.hidden'||e.key===null)setHidden(readHiddenPlanets());};
+        window.addEventListener('storage',sync);return ()=>window.removeEventListener('storage',sync);
+      },[]);
       const [blockId, setBlockId] = useState(null);
+      const [memoryGuideVisible, setMemoryGuideVisible] = useState(false);
+      const inMemoryGuide = view === 'block' && blockId === 'memory' && memoryGuideVisible;
       const [groupId, setGroupId] = useState(null);
       const [moduleId, setModuleId] = useState(null);
       const [now, setNow] = useState(() => new Date());
       const [tick, setTick] = useState(0);
 
+      const SHIFT = useMemo(() => createVideoShift(BG_SHIFT), []);
+      const shiftVideoRefs = useRef({});
+      const shiftRef = useRef(null);
+      const backgroundHandoff = useRef(null);
+      const [shift, setShift] = useState(null);
+      const [shiftError, setShiftError] = useState(null);
+      const warmScene = backgroundSceneForView(view);
+      const activeVideoKey = shift ? shift.key : null;
       useEffect(() => {
-        const t1 = setInterval(() => setNow(new Date()), 1000);
-        const t2 = setInterval(() => setTick((n) => n + 1), 1000);
+        if (BG_LIVE_STILL && BG_LIVE_STILL.matches) return;
+        if (SHIFT) SHIFT.warm(shiftVideoRefs.current,warmScene,activeVideoKey);
+      }, [warmScene,activeVideoKey]);
+      /* Idle warms the finite route set; active playback freezes it until destination presentation. */
+      useEffect(() => () => {
+        if (shiftRef.current) { shiftRef.current.stop(); shiftRef.current = null; }
+        if (SHIFT) SHIFT.dispose(shiftVideoRefs.current);
+      }, []);
+      const interruptShift = () => {
+        if (!shiftRef.current) return;
+        shiftRef.current.stop(); shiftRef.current = null; setShift(null);
+      };
+      const startShift = (fromScene, toScene, nextView) => {
+        if (shiftRef.current) return true;
+        setShiftError(null);
+        if (BG_LIVE_STILL && BG_LIVE_STILL.matches) { setView(nextView); return true; }
+        try {
+          if (!SHIFT || !SHIFT.has(fromScene, toScene)) return false;
+          const route=SHIFT.select(fromScene,toScene);
+          const key = SHIFT.keyFor(route);
+          const video = shiftVideoRefs.current[key];
+          if (!video) return false;
+          setShift({ key, scene: fromScene, leaving: true, dim: true, playing: false });
+          const job = SHIFT.run(video, fromScene, toScene, {
+            start: () => setShift(s => s ? {...s, playing:true} : s),
+            swap: () => { setView(nextView); setShift((s) => (s ? { ...s, scene: toScene } : s)); },
+            enter: () => setShift(s => s ? {...s, leaving:false, dim:false} : s),
+            handoff: complete => { backgroundHandoff.current=complete;setShift(s => s ? {...s, awaitingBackground:true} : s); },
+            fade: () => setShift(s => s ? {...s, fading:true} : s),
+            error: error => setShiftError(error),
+            done: () => { backgroundHandoff.current=null;shiftRef.current = null; setShift(null); },
+          },route.variant);
+          if (!job) { setShift(null); return false; }
+          shiftRef.current = job;
+          return true;
+        } catch {
+          interruptShift(); setShift(null); setView(nextView);
+          setShiftError({code:'video.setup',message:'转场视频未能启动',hint:'页面已切换，可返回后重试。'});
+          return true;
+        }
+      };
+
+      useEffect(() => {
+        const t1 = setInterval(() => { if (!shiftRef.current) setNow(new Date()); }, 1000);
+        const t2 = setInterval(() => { if (!shiftRef.current) setTick((n) => n + 1); }, 1000);
         return () => { clearInterval(t1); clearInterval(t2); };
       }, []);
 
       const block = useMemo(() => BLOCKS.find((b) => b.id === blockId) || null, [blockId]);
-      const group = useMemo(() => GROUPS.find((g) => g.id === groupId) || null, [groupId]);
-      const moduleAdapter = useMemo(() => ADAPTERS.find((a) => a.id === moduleId) || null, [moduleId]);
+      const group = useMemo(() => findGroup(groupId), [groupId]);
+      const interiorView = ['worldview','group','module'].includes(view) || (view === 'block' && !['memory','voice'].includes(blockId));
+      const list=useInstalledModules(view==='adapters'||view==='module');
+      const planets=useMemo(()=>list.rows.map(row=>({...row.identity,id:row.packId,digest:row.digest,state:row.state,enableReady:row.enableReady,blockers:row.blockers,warnings:row.warnings,missingKernelJudgeLevels:row.missingKernelJudgeLevels,nativeControlConflicts:row.nativeControlConflicts})),[list.rows]);
+      const moduleAdapter=planets.find(item=>item.id===moduleId);
+      const moduleDetail=useModuleDetail(view==='module' ? moduleAdapter : null,list);
+      const runtime=useModuleRuntime(list,moduleAdapter);
+      const settings=useCapabilitySettings(list,moduleId,moduleDetail);
+      const controls=moduleControls(moduleAdapter?.state,list.writeReady,moduleAdapter?.enableReady,runtime.pending);
       const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
 
       const back = () => {
         if (phase) return;
         if (closing) return;
+        if (view === 'kernel') { if (onDismiss) onDismiss(); return; }
+        if (view === 'worldview') { setView('nexus'); return; }
+        if (view === 'nexus') { setView('inside'); return; }
         if (view === 'module') { setView('adapters'); return; }
-        if (view === 'adapters') { setView('kernel'); return; }
+        if (view === 'adapters') {
+          if (railOpen) { setRailOpen(false); return; }
+          if (startShift('extensions', 'home', 'kernel')) return;
+          setView('kernel'); return;
+        }
         if (view === 'block') { setView(groupId ? 'group' : 'inside'); return; }
-        if (view === 'group') { setView('inside'); return; }
+        if (view === 'group') { if (group?.parent) setGroupId(group.parent); else setView('inside'); return; }
         if (view === 'inside') {
           // 关闭内核：前倾回正 + 淡出，然后回到外层
+          if (startShift('kernel', 'home', 'kernel')) return;   // 能放转场就放；放不了才走下面原来的办法
           setClosing(true);
           setTimeout(() => { setView('kernel'); setClosing(false); }, 430);
         }
@@ -3968,19 +4936,32 @@ window.__ModuleLoader__.load({
 
       // 点内核：不再做"放大"转场，直接进内层；后仰/发光/投影升起由内层动画完成
       const goInside = () => {
-        if (phase) return;
+        if (phase || shiftRef.current) return;
+        if (startShift('home', 'kernel', 'inside')) return;
         setView('inside');
       };
       const goOutside = () => {
-        if (phase) return;
+        if (phase || shiftRef.current) return;
+        if (startShift('home', 'extensions', 'adapters')) return;
         setPhase('out');
         setTimeout(() => { setView('adapters'); setPhase(null); }, 560);
       };
+      useEffect(() => {
+        if (view !== 'nexus') return;
+        const leave = e => {
+          const frame = document.querySelector('.sc-nexus-frame');
+          if (e.origin !== location.origin || !frame || e.source !== frame.contentWindow) return;
+          if (e.data === 'surfcore:nexus-back') setView('inside');
+          const tag = e.data === 'surfcore:nexus-worldview' ? '世界观' : e.data?.type === 'surfcore:nexus-memory' ? e.data.node : null;
+          if (nexusNodeTags.includes(tag)) { setMemoryNode(tag); setView('worldview'); }
+        };
+        window.addEventListener('message',leave); return () => window.removeEventListener('message',leave);
+      },[view]);
       const openBlock = (id) => { setBlockId(id); setView('block'); };
       const openGroup = (id) => {
-        const g = GROUPS.find((x) => x.id === id);
-        if (!g) return;
-        if (g.blocks.length === 1) {
+        const g = findGroup(id);
+        if (!g || g.pending) return;
+        if (g.blocks.length === 1 && !g.groups?.length) {
           setGroupId(null);
           setBlockId(g.blocks[0]);
           setView('block');
@@ -3989,29 +4970,27 @@ window.__ModuleLoader__.load({
         setGroupId(id);
         setView('group');
       };
-      const openModule = (id) => { setModuleId(id); setView('module'); };
+      const openModule = (id) => {
+        setModuleId(id);
+        setView('module');
+        // The effective capability digest may have changed since the orbit was drawn.
+        void list.refresh();
+      };
 
       const toggleHidden = (id) => {
         setHidden((prev) => {
-          const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-          try { localStorage.setItem('surfcore.hidden', JSON.stringify(next)); } catch { /* 无痕模式 */ }
+          if (!prev && list.phase!=='ready') return prev;
+          const next = !prev ? list.rows.map(row=>row.packId).filter(other=>other!==id) : prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+          try { localStorage.setItem('surfcore.hidden', JSON.stringify(next)); } catch { return null; }
           return next;
         });
       };
 
-      const copyImport = (name) => {
-        const cmd = 'node tools/cli.mjs pack import imports/' + name;
-        try {
-          if (navigator && navigator.clipboard) navigator.clipboard.writeText(cmd);
-        } catch { /* 剪贴板不可用就只显示 */ }
-        setToast('已复制：' + cmd);
-        setTimeout(() => setToast(''), 4000);
-      };
-
-      const visible = ADAPTERS.filter((a) => !hidden.includes(a.id));
+      const visible = planets.filter((a) => hidden && !hidden.includes(a.id));
+      const activeScene = shift ? shift.scene : backgroundSceneForView(view);   // 视频前段就准备好目标页背景
 
       const crumb = view === 'kernel' || view === 'inside' ? 'KERNEL'
-        : view === 'group' ? `KERNEL / ${group ? group.en : ''}`
+        : view === 'worldview' ? 'NEXUS / '+memoryNode : view === 'nexus' ? 'KERNEL / NEXUS' : view === 'group' ? `KERNEL / ${group ? group.en : ''}`
           : view === 'block' ? `KERNEL / ${group ? group.en + ' / ' : ''}${block ? block.en : ''}`
             : view === 'adapters' ? 'ADAPTERS'
               : (moduleAdapter ? moduleAdapter.name.toUpperCase() : 'MODULE');
@@ -4019,14 +4998,20 @@ window.__ModuleLoader__.load({
       return h(React.Fragment, null,
         h('style', null, CSS),
         h(Boundary, null, h('div', {
-          className: 'sc-root',
+          className: 'sc-root', role: 'region', 'aria-label': 'SurfCore 主画框', tabIndex: 0,
+          ref: viewportRef,
           onContextMenu: (e) => {
             if (isEditableContextTarget(e.target)) return;
             e.preventDefault();
             back();
           },   /* 全局右键 = 返回；输入控件内保留原生菜单 */
-        },
-          h('div', { className: 'sc-bg', style: { '--bg': BG ? 'url(' + BG + ')' : 'none' } }),
+        }, h('div', { ref:frameRef, className: 'sc-frame-slot' }, h('div', { 'aria-busy':!!shift, className: 'sc-frame' + (shift ? ' shifting' : '') + (shift && shift.playing ? ' shift-playing' : '') + (shift && shift.reveal ? ' shift-reveal' : '') + (shift && shift.fading ? ' shift-fading' : '') + (shift && shift.dim ? ' shift-dim' : '') },   /* 固定画框：下面的内容都排在它里面 */
+          h(BackgroundVideos,{scene:activeScene,playing:!shift||!shift.playing||!!shift.awaitingBackground,warming:!shift,onPresented:()=>backgroundHandoff.current?.()}),
+          SHIFT ? h('div', { className:'sc-shift-video', 'aria-hidden':true }, BG_SHIFT.routes.map(route => {
+            const key=SHIFT.keyFor(route);
+            return h('video',{key,'data-route':key,'data-variant':route.variant,'data-active':String(activeVideoKey===key),ref:el=>{if(el)shiftVideoRefs.current[key]=el},muted:true,playsInline:true,preload:'auto',disablePictureInPicture:true,tabIndex:-1});
+          })) : null,
+          shiftError ? h('div', {className:'sc-shift-error',role:'status','data-code':shiftError.code}, shiftError.message+'。'+shiftError.hint, h('button',{className:'sc-btn ghost',onClick:()=>setShiftError(null)},'关闭')) : null,
           h(LightPaths),
           h('div', { className: 'sc-grid' }),
           h('div', { className: 'sc-scan' }),
@@ -4037,66 +5022,72 @@ window.__ModuleLoader__.load({
             view !== 'kernel' ? h('button', { className: 'sc-crumb', onClick: back }, '← 返回') : null,
             h('span', { className: 'sc-spacer' }),
             h('span', { className: 'sc-clock' }, clock),
-            h('span', { className: 'sc-badge', style: { color: '#67e8f9' } }, 'ONLINE'),
-            h('span', { className: 'sc-build' }, BUILD)),
+            h('span', { className: 'sc-badge', style: { color: '#67e8f9' }, title: '仅表示界面已载入；内核和模型状态以各功能页为准' }, '界面就绪'),
+            h('span', { className: 'sc-build' }, BUILD),
+            onDismiss ? h('button', { className: 'sc-hide-panel', 'aria-label': '收起 SurfCore', title: '收起 SurfCore', onClick: onDismiss }, '−') : null),
 
-          h('div', { className: 'sc-stage' },
+          h('div', { className: 'sc-stage' + (interiorView ? ' sc-interior' : '') + (shift && shift.leaving ? ' shift-leave' : '') },
             view === 'kernel' ? h('div', { className: `sc-zoomwrap${phase ? ` ${phase}` : ''}` },
               h('div', { className: 'sc-kernel-in' },
                 h(KernelOuter, { onInside: goInside, onOutside: goOutside, tick }))) : null,
             view === 'inside' ? h('div', { className: 'sc-tiltwrap' },
               h('div', { className: 'sc-tilt' + (closing ? ' out' : '') },
-                h(KernelDeck, { onOpenGroup: openGroup }))) : null,
+                h(KernelDeck, { readHidden:readHiddenPlanets, onOpenNexus:() => setView('nexus'), onOpenGroup: openGroup, reflexFace, onReflexFlip: () => setReflexFace(face => face === 'reflex' ? 'consciousness' : 'reflex') }))) : null,
+            view === 'worldview' ? h(WorldviewPage,{key:memoryNode,node:memoryNode,onBack:back}) : null,
+            view === 'nexus' ? h('iframe',{className:'sc-nexus-frame',title:'自主意识行为环',src:'/surfcore-api/nexus/'}) : null,
             view === 'group' && group ? h('div', { className: 'sc-enter', style: { position: 'absolute', inset: 0 } },
-              h(GroupPage, { group, onOpen: openBlock, onBack: back })) : null,
+              h(GroupPage, { group, onOpen: openBlock, onOpenGroup: openGroup, onBack: back })) : null,
             view === 'block' && block ? h('div', { className: 'sc-enter', style: { position: 'absolute', inset: 0 } },
-              h(BlockPage, { block, onBack: back })) : null,
+              h(BlockPage, { block, onBack: back, onMemoryGuideVisible: setMemoryGuideVisible, tasks: memoryTasks, voiceTasks, imageTasks, imageModelTasks, sensesTasks, senseModelTasks, sensesDraft, onOpenSense: kind => openBlock('sense-' + kind) })) : null,
             view === 'adapters' ? h('div', { className: 'sc-enter', style: { position: 'absolute', inset: 0 } },
               h('div', { className: 'sc-adapters' },
                 h(Rail, {
-                  open: railOpen,
+                  list,open: railOpen,
                   onToggle: () => setRailOpen((v) => !v),
-                  packs: ADAPTERS,
-                  imports: IMPORTS,
                   hidden,
                   onToggleHidden: toggleHidden,
-                  picked,
-                  onPick: (files) => { setPicked((prev) => [...prev, ...files]); setRailOpen(true); },
-                  onCopy: copyImport,
-                  toast,
                 }),
                 h('div', { style: { position: 'relative', flex: 1, minWidth: 0 } },
-                  h(Galaxy, { adapters: visible, meta: ADAPTER_META, onOpen: openModule })))) : null,
-            view === 'module' && moduleAdapter ? h(ModulePage, { adapter: moduleAdapter, onBack: back }) : null),
+                  h(Galaxy, { adapters: visible, phase:list.phase, onOpen: openModule })))) : null,
+            view === 'module' ? h(ModulePage, { key:moduleId,adapter: moduleAdapter,list,detail:moduleDetail,controls,runtime,settings,onBack: back }) : null),
 
+          h(BackgroundTaskTray, { visible: memoryTasks.items.length || memoryTasks.phase === 'unknown' || voiceTasks.items.length || imageTasks.items.length || imageTasks.pendingKey || imageModelTasks.operations.length || imageModelTasks.pendingKey || sensesTasks.items.length || sensesTasks.pendingKey || senseModelTasks.operations.length || senseModelTasks.pendingKey },
+            h(MemoryTaskDock, { tasks: memoryTasks }),h(VoiceTaskDock, { tasks: voiceTasks }),h(ImageTaskDock, { tasks: imageTasks }),h(ImageModelTaskDock, { tasks: imageModelTasks }),h(SensesTaskDock, { tasks: sensesTasks }),h(LocalModelTaskDock, { tasks: senseModelTasks, label: '感官' })),
           h('div', { className: 'sc-flow' },
             h('span', { className: 'sc-pill' }, '四段刚性'),
             h('span', null, view === 'adapters'
               ? '星环 = 大适配器的接口位 · 每个点是一个小适配器 · 名字与版本读自它自己的 pack.json'
               : view === 'block'
-                ? '这一页的数据来自能力清单与内核设置声明（构建时打进来）'
+                ? ['reflex', 'memory', 'voice', 'lexicon', 'expression', 'sticker', 'image-generation'].includes(blockId) ? '操作结果以当前内核返回的状态为准' : '这一页的数据来自能力清单与内核设置声明（构建时打进来）'
                 : view === 'group'
-                  ? '这一组只是区块入口；点进去才是该块的能力/设置'
+                  ? (group?.id === SETTINGS_GROUP.id ? '右键返回内核页' : '这一组只是区块入口；点进去才是该块的能力/设置')
                   : '中心 = 内核 · 外环 = 适配器星环 · 右键任何地方返回')),
-        )),
+        ))),
+          h(ButlerPanelAnchor, {frameRef}, view === 'kernel' && !shift && h(VersionNotice), h(ButlerShell, {
+            route: inMemoryGuide ? 'block:memory:guide' : view==='group' ? 'group:'+group?.id : view==='block' ? 'block:'+block?.id : view,
+            pageName: inMemoryGuide ? '记忆使用说明' : ({kernel:'主界面', inside:'内核', adapters:'扩展', module:'模块能力清单', nexus:'自主意识', worldview:memoryNode, group:group?.name, block:block?.name})[view] || '当前页面',
+          })),
+          h(ButlerInterceptions,{detailTarget})),
       );
     }
 
     return {
-      __pages: { MemoryPage, MemoryGuidePage, NarrativePane, VectorPane, VectorConfigTab, LocalModelsTab, ProviderModelsTab, MemorySettingsPanel, MemoryModeDialog, MemorySnapshotNote, MemRecordRow, LibraryPane, MemorySpacePane, MemorySpaceCanvas, MemSourceTag, VoiceControlPage, VoiceModelCard, VoiceProviderPanel, VoiceImportDialog, VoiceRelinkDialog, VoiceSynthDialog },
+      __panel: Panel,
+      __pages: { ImageGenerationPage, ImageJobCard, ImageConfiguration, ImageResearchPage, PictureLibraryPage, PictureCard, BrainPage, KernelPower, MemoryPage, MemoryGuidePage, NarrativePane, VectorPane, VectorConfigTab, LocalModelsTab, ProviderModelsTab, MemorySettingsPanel, MemoryModeDialog, MemorySnapshotNote, MemRecordRow, LibraryPane, MemorySpacePane, MemorySpaceCanvas, MemSourceTag, VoiceControlPage, VoiceModelCard, VoiceProviderPanel, VoiceImportDialog, VoiceRelinkDialog, VoiceSynthDialog, LexiconPage, LexiconCandidate },
+      __backgroundScene: backgroundSceneForView,
       __memoryApi: memApi,
       __memoryRequest: memRequest,
-      __memoryHooks: { useMemoryLoad, useMemoryAction, useMemoryJob },
+      __memoryHooks: { useMemoryLoad, useMemoryAction, useMemoryJob, useMemoryTasks, useVoiceTasks },
+      __memoryTaskDock: MemoryTaskDock,
+      __voiceTaskDock: VoiceTaskDock,
+      __lexiconApi: lexiconApi,
       __memorySpace: { project: memSpaceProject, layout: memSpaceLayout, color: memSpaceColor, limit: MEM_SPACE_LIMIT },
       __guards: { isEditableContextTarget },
       inject: ['slots'],
       apply(ctx) {
-        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-          name: 'sidebar.panellist', id: 'surfcore', order: -10, label: 'SurfCore',
-        }, Icon));
-        ctx.slots.inject('main', () => ctx.slots.register({
-          name: 'main', key: 'surfcore',
-        }, Panel));
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay', id: 'surfcore-floating', order: 10,
+        }, FloatingShell));
       },
     };
   },

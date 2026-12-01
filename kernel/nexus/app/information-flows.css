@@ -1,0 +1,17 @@
+#information-flows { min-width: 0; }
+#flow-controls { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: .5rem; }
+#flow-list details { padding: .8rem 0; border-bottom: 1px solid #34516a; }
+#flow-list summary { cursor: pointer; overflow-wrap: anywhere; }
+#flow-list figure { margin: 1rem 0; }
+#flow-list figcaption { margin-bottom: .6rem; font-weight: 600; }
+.flow-diagram { max-width: 50rem; color: inherit; }
+.flow-diagram > div:not(.flow-node) { color: #7bcce9; margin-left: 1.2rem; }
+.flow-node { background: #112337; border: 1px solid #3b647e; border-radius: .5rem; padding: .55rem .8rem; overflow-wrap: anywhere; }
+.flow-node strong, .flow-node span { display: block; }
+.flow-node span { color: #b8d1de; font-size: .9em; margin-top: .2em; }
+.flow-diagram ul { list-style: none; padding: 0; margin: 0 0 0 1.35rem; }
+.flow-diagram li { position: relative; padding: .5rem 0 0 1.3rem; }
+.flow-diagram li::before, .flow-diagram li::after { content: ''; position: absolute; left: 0; }
+.flow-diagram li::before { top: 0; bottom: 0; border-left: 1px solid #6fa5bf; }
+.flow-diagram li::after { top: 1.7rem; width: 1.3rem; border-top: 1px solid #6fa5bf; }
+.flow-diagram li:last-child::before { bottom: auto; height: 1.7rem; }

@@ -1,0 +1,98 @@
+/* SurfCore duty panel and shared module disclosure. */
+.sc-duties{overflow:auto;height:100%;box-sizing:border-box;padding:clamp(10px,1.2vw,18px);font-size:14px;color:var(--maid-ink)}
+.sc-duty-group{margin-bottom:14px;overflow:hidden;border-radius:12px;border:1px solid #c6b0d4;
+  background:rgb(255 250 241 / .55);box-shadow:0 2px 8px rgb(60 40 80 / .08)}
+.sc-duty-group{--fold-edge:var(--maid-plum-deep);--fold-fill:var(--maid-plum);--fold-ink:#fff6e9}
+.sc-duties button.sc-duty-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;height:auto;
+  min-height:46px;padding:8px 12px;border:0;border-radius:0;text-align:start;font:inherit;color:var(--maid-plum-deep);background:#ede2e6}
+.sc-duty-toggle>span:first-child{min-width:0;overflow-wrap:anywhere}
+.sc-duties button.sc-duty-toggle:hover:not(:disabled),.sc-duties button.sc-duty-toggle:focus-visible{background:#e2d3df}
+.sc-duties button.sc-duty-toggle:focus-visible{outline:2px solid var(--maid-plum-deep);outline-offset:-3px}
+.sc-duty-toggle[aria-expanded=true]{box-shadow:inset 3px 0 var(--maid-plum)}
+.sc-duty-group h3,.sc-duty-group h4,.sc-duty-group p{margin:0;overflow-wrap:anywhere}
+.sc-duty-group h3{font-size:15px;font-weight:650;color:var(--maid-plum-deep);letter-spacing:.02em}
+.sc-duty-group details{padding:8px 12px;border-top:1px solid #c6b0d4}
+.sc-duty-group details summary{cursor:pointer;width:fit-content;font-size:13px;color:#5a4870;padding:2px 10px;border-radius:999px;
+  background:rgb(255 250 241 / .8);border:1px solid #cdb9d6;list-style-position:inside}
+.sc-duty-group details div{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding-top:8px}
+.sc-duty-group input,.sc-duty-group select{min-width:0;max-width:100%}
+.sc-duty-lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.sc-duty-lanes section{padding:10px 12px 12px;min-width:0}
+.sc-duty-lanes section+section{border-left:1px dashed #cbb7d2}
+.sc-duty-lanes h4{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:650;color:#4a3a58;letter-spacing:.06em}
+.sc-duty-lanes h4::before{content:'';width:8px;height:8px;border-radius:50%;background:#b8acbf;box-shadow:0 0 0 3px rgb(184 172 191 / .25)}
+.sc-duty-lanes section+section h4::before{background:var(--maid-plum);box-shadow:0 0 0 3px rgb(94 72 116 / .2)}
+.sc-duty-lanes article{display:grid;justify-items:start;gap:1px;margin-top:8px;padding:8px 10px;border-radius:9px;
+  background:rgb(255 252 246 / .75);border:1px solid rgb(214 196 222 / .8);overflow-wrap:anywhere}
+.sc-duty-lanes article strong{font-size:14px;color:var(--maid-ink)}
+.sc-duty-lanes small{display:block;font-size:12px;color:var(--maid-ink-soft)}
+.sc-duty-lanes article small:first-of-type{font-family:Consolas,"Cascadia Mono",monospace;font-size:11.5px;color:#7f6f88}
+.sc-duty-lanes article button{margin-top:6px}
+.sc-duty-lanes section>p{margin-top:8px;font-size:13px;color:#8a7b92}
+.sc-duties button{height:28px;padding:0 11px;border-radius:7px;font-size:13px;color:#fff6e9;background:var(--maid-plum);
+  border:1px solid var(--maid-plum-deep);cursor:pointer;transition:background .16s ease}
+.sc-duties button:hover:not(:disabled){background:#715a8a}
+.sc-duties button:disabled{opacity:.5;cursor:default}
+.sc-duties>p:not([role]){margin:0 0 12px;padding:8px 12px;border-radius:9px;background:rgb(255 250 241 / .7);border:1px solid #dccbe2}
+.sc-duties>button{margin:0 0 12px}
+.sc-module-fold-label{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;padding:5px 10px;
+  border:1px solid var(--fold-edge);border-radius:6px;background:var(--fold-fill);color:var(--fold-ink);font-family:inherit;font-size:13px;font-weight:600;line-height:1.3;white-space:nowrap}
+.sc-module-fold-label::after{content:'';width:7px;height:7px;box-sizing:border-box;border:solid currentColor;border-width:0 2px 2px 0;
+  transform:rotate(-45deg);transition:transform .16s ease}
+[aria-expanded=true]>.sc-module-fold-label::after{transform:rotate(45deg)}
+button:active>.sc-module-fold-label{transform:translateY(1px)}
+@media(prefers-reduced-motion:reduce){.sc-module-fold-label::after{transition:none}}
+
+/* The enlarged paper owns scrolling. Keep the host controls inside its margins. */
+.dutiesBody .sc-duties {
+  --maid-ink: #33273e;
+  --maid-ink-soft: #66556e;
+  --maid-plum: #5e4874;
+  --maid-plum-deep: #45345a;
+  height: auto;
+  overflow: visible;
+  padding: 0;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  line-height: 1.45;
+}
+.dutiesBody summary {cursor: pointer}
+.dutiesBody .sc-duty-lanes article button {height: auto; min-height: 28px; max-width: 100%}
+
+.dutiesBody .sc-model-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 14px 16px;
+  margin-bottom: 26px;
+  border: 1px solid #cdbbb1;
+  border-radius: 9px;
+  background: rgb(255 250 241 / .76);
+  box-shadow: 0 2px 6px rgb(78 52 38 / .09);
+}
+.sc-model-card h2 {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--maid-plum-deep);
+  font: 700 18px/1.4 KaiTi, serif;
+}
+.sc-model-card h2::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid #d9cbbd;
+}
+.sc-model-card select {
+  flex: 1 1 10em;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid #bdacbf;
+  border-radius: 5px;
+  background: #fffcf7;
+  color: var(--maid-ink);
+}
+.sc-model-card > button {min-height: 32px}
+.sc-model-card > p {flex-basis: 100%; color: var(--maid-ink-soft); font-size: 13px; overflow-wrap: anywhere}

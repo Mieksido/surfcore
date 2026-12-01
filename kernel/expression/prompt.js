@@ -1,3 +1,4 @@
+import {expressionInstruction} from '../session-prompts.js';
 /**
  * 提示词组装：把"她是谁 + 她记得什么 + 现在什么情况"拼成一张纸
  * ============================================================================
@@ -19,7 +20,7 @@ const AUDIENCE_LABEL = Object.freeze({ group: '一个群里', private: '私聊�
  *   { identity（内核身份服务）, memoryBlock（统一记忆块）, history（刚才的对话文本）, viewer, event, rules? }
  * @returns {{system:string, user:string}}
  */
-export function buildPrompt({ identity, memoryBlock, history = '', glossary = '', mediaBrief = '', selfBrief = '', viewer = {}, event = {}, rules = [] } = {}) {
+export function buildPrompt({ identity, memoryBlock, history = '', glossary = '', mediaBrief = '', selfBrief = '', viewer = {}, event = {}, rules = [], fixedPrompt = expressionInstruction } = {}) {
   const audience = viewer.kind === 'private' ? 'private' : 'group';
   const isOwner = viewer.isOwner === true;
   const who = event.from?.actor ? (isOwner ? '主人' : '有人') : '有人';
@@ -29,10 +30,7 @@ export function buildPrompt({ identity, memoryBlock, history = '', glossary = ''
   const system = [
     ...layers,
     '',
-    '【怎么说话】',
-    '- 用短句，像真人聊天，不要长篇大论。',
-    '- 只说你确定知道的事；记不清就说不清，不要编。',
-    '- 如果现在不适合说话，只输出 ' + SILENT_MARKER + ' 四个字，不要解释。',
+    fixedPrompt,
     ...rules,
   ].filter((x) => x !== undefined).join('\n');
 

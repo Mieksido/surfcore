@@ -31,6 +31,14 @@ const dayKey = (ms) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
+// 旧档没有日期则照常维护；损坏或未来日期不能使维护被跳过。
+function restoredDay(value, now) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const stamp = Date.parse(`${value}T00:00:00Z`);
+  if (!Number.isFinite(stamp) || new Date(stamp).toISOString().slice(0, 10) !== value) return null;
+  return value <= dayKey(now) ? value : null;
+}
+
 /** 这条记忆"按人类规律"现在该有多清楚 */
 export function targetClarity(record, cfg = DEFAULT_DECAY, now = Date.now()) {
   if (!record) return 'forgotten';
@@ -142,7 +150,10 @@ export function createDecayCard({ now = () => Date.now(), initial = [] } = {}) {
     decay(cfg) { return applyDailyDecay(card, cfg ?? DEFAULT_DECAY, now()); },
     needsDecay(cfg) { return needsDailyDecay(card, cfg ?? DEFAULT_DECAY, now()); },
     touch(record) { return touch(record, now()); },
-    restore(list = []) { card.records = Array.isArray(list) ? [...list] : []; card.lastDecayDay = null; },
+    restore(list = [], state = null) {
+      card.records = Array.isArray(list) ? [...list] : [];
+      card.lastDecayDay = restoredDay(state?.lastDecayDay, now());
+    },
     snapshot() { return card.records.slice(); },
     get lastDecayDay() { return card.lastDecayDay; },
   };

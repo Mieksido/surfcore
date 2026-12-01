@@ -14,13 +14,10 @@ const ok = (c, n) => { if (c) { pass++; console.log('  ✅', n); } else { fail++
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REAL_PACKS = path.resolve(HERE, '..', 'packs');
 
-console.log('## 发现（真实四个包）');
+console.log('## 发现（packs 当前为空）');
 {
   const found = discover(REAL_PACKS);
-  ok(found.length >= 3, `发现了 ${found.length} 个包`);
-  ok(found.every((p) => p.ok), '四个包清单都合格（含入口文件存在）');
-  ok(found.some((p) => p.id === 'surfcore/qq'), '识别出 surfcore/qq');
-  ok(found.every((p) => p.manifest.protocol === PROTOCOL), '协议版本一致');
+  ok(found.length === 0, `packs 目录没有扩展（${found.length} 个）`);
 }
 
 console.log('\n## 清单校验');

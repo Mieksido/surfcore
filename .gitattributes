@@ -1,0 +1,2 @@
+# Preserve the bytes authenticated by the runtime freeze and release manifests.
+* -text

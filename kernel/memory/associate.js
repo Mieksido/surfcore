@@ -20,7 +20,7 @@ function bigramsOf(text) {
   return out;
 }
 
-const tagsOf = (r) => (Array.isArray(r?.tags) ? r.tags.map(String) : []);
+const tagsOf = (r) => (Array.isArray(r?.tags) ? [...new Set(r.tags.filter(tag => typeof tag === 'string' && !/^(platform:|scene:|scope:|nexus\.)/.test(tag)))] : []);
 
 /**
  * 和某条记录相关的其他记录。

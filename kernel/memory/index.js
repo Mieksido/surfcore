@@ -1,27 +1,11 @@
-/**
- * 记忆内核：两条记忆线，同时存、只读一条
- * ============================================================================
- * 结构（2026-11-10 按用户口径校正）：
- *
- *   记忆
- *   ├─ 叙事记忆 ───────────── 与向量**同级**
- *   │   ├─ 衰减记忆卡   会忘、会模糊（clarity 那一套）
- *   │   └─ 全量记忆卡   只追加、不忘（append-only）
- *   └─ 向量记忆 ───────────── 与叙事**同级**
- *
- * 三条铁律：
- *   ① **同时、分别存储**：一次入库，叙事（两张卡）与向量各写各的。
- *      —— 不是"一份数据两种看法"，那是投影，不是双存储。
- *   ② **同一时刻只有一个被读**：由 mode 决定读哪条线。
- *   ③ **输出统一**：两条线都返回 { text, refs, mode }，上层不需要知道读的是哪条。
- *
- * 【铁律】本文件不许出现任何渠道名。读取器只拿到"已按可见性过滤好的记录"。
- */
+/** 向量索引提供对话、标签召回和主题聚类。旧存档及衰减计数继续兼容。 */
+import { createNodeStore } from './vector/node-store.js';
 import { makeRecord, allowed } from './identity.js';
 import { createDecayCard } from './narrative/decay-card.js';
 import { createFullCard } from './narrative/full-card.js';
-import { createNarrativeReader } from './narrative/reader.js';
 import { createVectorStore } from './vector/store.js';
+import { createRebuildJournal, indexFingerprint } from './vector/rebuild-journal.js';
+import { SNAPSHOT_POLICY } from '../store/snapshots.js';
 import { redactText } from './redact.js';
 import { findDuplicate, DEFAULT_DEDUPE } from './dedupe.js';
 import { scoreMemory } from './scoring.js';
@@ -30,7 +14,7 @@ import { shouldMarkInitial, markFirstMeet, DEFAULT_INITIAL } from './initial.js'
 import { relatedTo, cluster } from './associate.js';
 
 /** 当前支持的读取方式。将来加方式只在这里加一个名字，不改别处。 */
-export const READER_MODES = Object.freeze(['narrative', 'vector']);
+export const READER_MODES = Object.freeze(['vector']);
 
 /** 2-gram：中文按双字切，英文按词切（复习匹配用；不做学术，够用就好） */
 function bigrams(text) {
@@ -46,7 +30,7 @@ function bigrams(text) {
  * @param {object} options
  *   { mode, now, fullCardStore（可选：全量卡落盘到 jsonl）, readerOverride? }
  */
-export function createMemoryKernel({ mode = 'narrative', now = () => Date.now(), fullCardStore = null, capacity = {}, limits = {}, vector = {} } = {}) {
+export function createMemoryKernel({ mode = 'vector', now = () => Date.now(), fullCardStore = null, beforeIngest = () => {}, onIngested = () => {}, capacity = {}, limits = {}, vector = {} } = {}) {
   /** 叙事线：两张同级的卡 */
   const decayCard = createDecayCard({ now });
   const fullCard = createFullCard({ store: fullCardStore, now });
@@ -57,15 +41,18 @@ export function createMemoryKernel({ mode = 'narrative', now = () => Date.now(),
     enabled: vector.enabled !== false,
     modelSpace: vector.modelSpace ?? 'default',
   });
+  const nodeStore = createNodeStore(vectorStore);
   const vectorCfg = {
     enabled: vector.enabled !== false,
     modelSpace: vector.modelSpace ?? 'default',
     batchSize: Number(vector.batchSize) > 0 ? Number(vector.batchSize) : 8,
     maxChars: Number(vector.maxChars) > 0 ? Number(vector.maxChars) : 1200,
+    autoIndexSpaces: [...new Set(Array.isArray(vector.autoIndexSpaces) ? vector.autoIndexSpaces : [])],
   };
 
-  const narrativeReader = createNarrativeReader();
-  let activeMode = READER_MODES.includes(mode) ? mode : 'narrative';
+  const indexedRecord = new WeakMap();
+  let encoding = false;
+  const activeMode = 'vector';
 
   const capacityCfg = {
     ...DEFAULT_CAPACITY,
@@ -97,9 +84,76 @@ export function createMemoryKernel({ mode = 'narrative', now = () => Date.now(),
     return decayCard.records().filter((r) => allowed(r, viewer));
   }
   function visibleVector(viewer) {
-    return vectorStore.entries().filter((r) => allowed(r, viewer));
+    return vectorStore.entries().filter((r) => !r.nodeMemory && allowed(r, viewer));
   }
 
+  // 普通补编码与重建候选索引复用同一套输入/输出校验。
+  async function encodeBatch(store, { embed, limit, space }) {
+    let items = store.pending({ space, limit });
+    if (!items.length) return { ok: true, encoded: 0, failed: 0, status: store.status({ space }) };
+    if (typeof embed !== 'function') {
+      return { ok: false, encoded: 0, failed: items.length, error: { code: 'embed.no-port', message: '没有可用的 embedding 端口', hint: '先配置并启动记忆模型，再重试编码', retryable: true }, status: store.status({ space }) };
+    }
+    const empty = items.filter((x) => !x.text.trim());
+    const emptyError = { code: 'embed.empty-input', message: '存在空文字记忆，已标记失败', hint: '核对空文字记录；其余待编码记录可继续处理，原文保留', retryable: false };
+    for (const item of empty) store.markFailed(item.index, emptyError, { space });
+    items = items.filter((x) => x.text.trim());
+    if (!items.length) return { ok: false, encoded: 0, failed: empty.length, error: emptyError, status: store.status({ space }) };
+    let res;
+    try { res = await embed(items.map((x) => x.text)); }
+    catch (error) { res = { ok: false, error: { code: 'embed.exception', message: String(error?.message ?? error) } }; }
+
+    if (!res?.ok || !Array.isArray(res.vectors) || res.vectors.length !== items.length) {
+      const cause = res?.error;
+      const error = {
+        code: String(cause?.code || 'embed.shape'),
+        message: String(cause?.message || '嵌入返回数量与待编码数量不一致'),
+        hint: String(cause?.hint || '检查模型服务及返回数据后重试；原始记忆仍保留'),
+        retryable: cause?.retryable !== false,
+      };
+      for (const item of items) store.markFailed(item.index, error, { space });
+      return { ok: false, encoded: 0, failed: items.length + empty.length, error, status: store.status({ space }) };
+    }
+
+    let encoded = 0;
+    for (let i = 0; i < items.length; i += 1) {
+      if (store.applyVector(items[i].index, res.vectors[i], { space })) encoded += 1;
+      else store.markFailed(items[i].index, { code: 'embed.invalid', message: '向量为空/非数字/维度不合法', hint: '检查维度和模型输出', retryable: false }, { space });
+    }
+    return { ok: encoded === items.length && empty.length === 0, encoded, failed: items.length - encoded + empty.length,
+      ...(empty.length ? { error: emptyError } : encoded !== items.length ? { error: { code: 'embed.invalid', message: '索引拒绝了不合法向量', hint: '检查维度和模型输出', retryable: false } } : {}), status: store.status({ space }) };
+  }
+
+  function decorateRecord(record, event, ctx, mutateExisting = true) {
+    // ⑤ 脱敏：先藏再落盘（落盘就收不回）
+    const red = redactText(record.text);
+    if (red.hits.length) {
+      record.text = red.text;
+      record.redacted = red.hits;
+    }
+
+    // ① 评分：内核信号 + 包给的渠道加分
+    const ownerFirstEver = decayCard.records().every((r) => r.to?.owner !== true) && record.to?.owner === true;
+    record.importance = scoreMemory(record, {
+      direct: ctx.direct === true || event.mentioned === true,
+      channelHint: Number(event.importance),
+      isFirstOwnerEver: ownerFirstEver,
+    });
+    // 明确的"记住这个"：她说了算，不许被算低（只能往上取）
+    if (Number.isFinite(Number(ctx.explicitImportance))) {
+      record.importance = Math.max(record.importance, Math.min(100, Number(ctx.explicitImportance)));
+    }
+
+    // ④「最初」与初遇
+    if (record.to?.owner === true) {
+      const at = Number(record.from?.at) || now();
+      if (mutateExisting && (firstOwnerAt === null || at < firstOwnerAt)) firstOwnerAt = at;
+    }
+    if (shouldMarkInitial(record, { now: now(), firstOwnerAt, cfg: { windowDays: limitsCfg.initialWindowDays } })) record.initial = true;
+    if (record.to?.owner === true) markFirstMeet((mutateExisting ? decayCard.records() : structuredClone(decayCard.records())).concat(record));
+
+    return record;
+  }
   return {
     /**
      * 入库流水线（**唯一写入口**）：
@@ -109,6 +163,8 @@ export function createMemoryKernel({ mode = 'narrative', now = () => Date.now(),
      * @param {object} [ctx] { direct?:boolean（是不是直接对她说） }
      */
     ingest(event = {}, ctx = {}) {
+      const release = beforeIngest();
+      try {
       const record = makeRecord(event);
       if (!record.text && !record.media.length) return record;   // 空事件不占空间
 
@@ -124,52 +180,44 @@ export function createMemoryKernel({ mode = 'narrative', now = () => Date.now(),
         return record;
       }
 
-      // ⑤ 脱敏：先藏再落盘（落盘就收不回）
-      const red = redactText(record.text);
-      if (red.hits.length) {
-        record.text = red.text;
-        record.redacted = red.hits;
-      }
-
-      // ① 评分：内核信号 + 包给的渠道加分
-      const ownerFirstEver = decayCard.records().every((r) => r.to?.owner !== true) && record.to?.owner === true;
-      record.importance = scoreMemory(record, {
-        direct: ctx.direct === true || event.mentioned === true,
-        channelHint: Number(event.importance),
-        isFirstOwnerEver: ownerFirstEver,
-      });
-      // 明确的"记住这个"：她说了算，不许被算低（只能往上取）
-      if (Number.isFinite(Number(ctx.explicitImportance))) {
-        record.importance = Math.max(record.importance, Math.min(100, Number(ctx.explicitImportance)));
-      }
-
-      // ④「最初」与初遇
-      if (record.to?.owner === true) {
-        const at = Number(record.from?.at) || now();
-        if (firstOwnerAt === null || at < firstOwnerAt) firstOwnerAt = at;
-      }
-      if (shouldMarkInitial(record, { now: now(), firstOwnerAt, cfg: { windowDays: limitsCfg.initialWindowDays } })) record.initial = true;
-      if (record.to?.owner === true) markFirstMeet(decayCard.records().concat(record));
+      decorateRecord(record, event, ctx);
 
       // 三处存储：全量卡（只追加）+ 衰减卡（会忘）+ 向量库
       fullCard.append(record);
       decayCard.add(record);
-      vectorStore.put(record, {
+      const indexed = vectorStore.put(record, {
         vector: ctx.vector,
         modelSpace: vectorCfg.modelSpace,
         enabled: vectorCfg.enabled,
       });
 
+      if (indexed) indexedRecord.set(record, indexed);
+
       // ③ 容量：超限就把最不重要的从衰减卡挪走（全量卡里仍在）
       const { evict } = planEviction(decayCard.records(), { maxRecords: capacityCfg.maxRecords });
       if (evict.length) decayCard.removeAll(evict);
 
+      onIngested(record);
       return record;
+      } finally { release?.(); }
     },
 
-    /** 切换读取方式（用户选择）。只影响读，不影响存。 */
-    setMode(next) {
-      if (READER_MODES.includes(next)) activeMode = next;
+    /** 持久收录内部口：先准备脱敏后的稳定记录，档案由事务凭据提交。 */
+    prepareAdmission(event, admissionId) {
+      return { ...decorateRecord(makeRecord(event), event, {}, false), admissionId };
+    },
+    applyAdmission(record, vectorSettings) {
+      const existing = decayCard.records().find(r => r.admissionId === record.admissionId);
+      if (!existing) decayCard.add(structuredClone(record));
+      if (record.to.owner) markFirstMeet(decayCard.records());
+      if (!vectorStore.entries().some(r => r.admissionId === record.admissionId)) vectorStore.put(structuredClone(record), vectorSettings);
+      if (record.to.owner && (firstOwnerAt === null || record.from.at < firstOwnerAt)) firstOwnerAt = record.from.at;
+      const { evict } = planEviction(decayCard.records(), { maxRecords: capacityCfg.maxRecords });
+      if (evict.length) decayCard.removeAll(evict);
+    },
+
+    /** 旧调用仍可传入模式名，当前内核始终返回向量模式。 */
+    setMode() {
       return activeMode;
     },
 
@@ -180,9 +228,7 @@ export function createMemoryKernel({ mode = 'narrative', now = () => Date.now(),
      * @returns {{text:string, refs:object[], mode:string}}
      */
     read(viewer = {}, query = {}) {
-      const out = activeMode === 'vector'
-        ? vectorStore.read(viewer, query, visibleVector(viewer))
-        : narrativeReader.build({ records: visibleNarrative(viewer), viewer, query });
+      const out = vectorStore.read(viewer, query, visibleVector(viewer).filter(row => !row.silent));
 
       return {
         text: String(out?.text ?? ''),
@@ -193,7 +239,7 @@ export function createMemoryKernel({ mode = 'narrative', now = () => Date.now(),
 
     /** 按可见性过滤后的记录（目的机制取素材用，与拼提示词同一套可见性） */
     visible(viewer = {}) {
-      return (activeMode === 'vector' ? visibleVector(viewer) : visibleNarrative(viewer));
+      return visibleVector(viewer);
     },
 
     /** 衰减：只作用于**衰减卡**；全量卡不动 */
@@ -253,6 +299,7 @@ export function createMemoryKernel({ mode = 'narrative', now = () => Date.now(),
     fullCard,
 
     /** 向量线快照（落盘用） */
+    nodeStore,
     vector() { return vectorStore.snapshot(); },
 
     /** 向量线恢复（落盘用；与叙事各恢复各的） */
@@ -264,12 +311,16 @@ export function createMemoryKernel({ mode = 'narrative', now = () => Date.now(),
       if (next.modelSpace !== undefined) vectorCfg.modelSpace = String(next.modelSpace || 'default');
       if (Number(next.batchSize) > 0) vectorCfg.batchSize = Number(next.batchSize);
       if (Number(next.maxChars) > 0) vectorCfg.maxChars = Number(next.maxChars);
+      if (Array.isArray(next.autoIndexSpaces)) vectorCfg.autoIndexSpaces = [...new Set(next.autoIndexSpaces)].slice(0, 32);
       vectorStore.configure({ enabled: vectorCfg.enabled, modelSpace: vectorCfg.modelSpace });
       return { ...vectorCfg };
     },
 
+    indexProtection() { return { durableRebuild: Boolean(fullCardStore?.dir), checkpointBatchSize: vectorCfg.batchSize,
+      backupPeriodic: SNAPSHOT_POLICY.periodic, backupMilestones: SNAPSHOT_POLICY.milestone, backupIntervalMinutes: SNAPSHOT_POLICY.intervalMs / 60000 }; },
+
     /** 当前配置（只读） */
-    vectorConfig() { return { ...vectorCfg }; },
+    vectorConfig() { return { ...vectorCfg, autoIndexSpaces: [...vectorCfg.autoIndexSpaces] }; },
 
     /** 向量索引状态：总记录/已索引/待编码/失败 + 每个模型一套 */
     vectorStatus(space = vectorCfg.modelSpace) {
@@ -286,32 +337,177 @@ export function createMemoryKernel({ mode = 'narrative', now = () => Date.now(),
      * @param {Function} embed (texts)=>Promise<{ok,vectors,error}>（由内核/组装层注入）
      */
     async encodePending({ embed, limit = vectorCfg.batchSize, modelSpace = vectorCfg.modelSpace } = {}) {
-      const space = modelSpace || vectorCfg.modelSpace;
-      const items = vectorStore.pending({ space, limit });
-      if (!items.length) return { ok: true, encoded: 0, failed: 0, status: vectorStore.status({ space }) };
-      if (typeof embed !== 'function') {
-        return { ok: false, encoded: 0, failed: items.length, error: { code: 'embed.no-port', message: '没有可用的 embedding 端口' }, status: vectorStore.status({ space }) };
-      }
-      let res;
-      try { res = await embed(items.map((x) => x.text)); }
-      catch (error) { res = { ok: false, error: { code: 'embed.exception', message: String(error?.message ?? error) } }; }
-
-      if (!res?.ok || !Array.isArray(res.vectors) || res.vectors.length !== items.length) {
-        const error = res?.error ?? { code: 'embed.shape', message: '嵌入返回数量与待编码数量不一致' };
-        for (const item of items) vectorStore.markFailed(item.index, error, { space });
-        return { ok: false, encoded: 0, failed: items.length, error, status: vectorStore.status({ space }) };
-      }
-
-      let encoded = 0;
-      for (let i = 0; i < items.length; i += 1) {
-        if (vectorStore.applyVector(items[i].index, res.vectors[i], { space })) encoded += 1;
-        else vectorStore.markFailed(items[i].index, { code: 'embed.invalid', message: '向量为空/非数字/维度不合法' }, { space });
-      }
-      return { ok: encoded === items.length, encoded, failed: items.length - encoded, status: vectorStore.status({ space }) };
+      if (encoding) return { ok: false, encoded: 0, failed: 0, error: { code: 'memory.encoding.busy', message: '已有一批编码正在执行', hint: '等待当前编码完成后重试', retryable: true } };
+      encoding = true;
+      try {
+        if (!vectorCfg.enabled) return { ok: true, encoded: 0, failed: 0, reason: 'disabled', status: vectorStore.status({ space: modelSpace }) };
+        const space = modelSpace || vectorCfg.modelSpace;
+        return await encodeBatch(vectorStore, { embed, limit, space });
+      } finally { encoding = false; }
     },
 
-    /** 重建当前模型的索引：全部退回 pending，再交给 encodePending 慢慢补 */
+    /** 一次补齐所选模型；批次仅控制吞吐，整个任务持有同一编码锁。 */
+    async completeVectorIndexes({ modelSpaces, embed, limit = vectorCfg.batchSize, progress = () => {}, save,
+      withModel = async (_space, work) => work(), signal, continueOnError = false } = {}) {
+      if (!Array.isArray(modelSpaces) || !modelSpaces.length || modelSpaces.length > 32 || modelSpaces.some((s) => typeof s !== 'string' || !/^[a-z0-9][a-z0-9._:@/-]{0,79}$/i.test(s))
+        || !Number.isInteger(limit) || limit < 1 || limit > 256 || typeof save !== 'function' || typeof embed !== 'function') {
+        return { ok: false, error: { code: 'memory.index.invalid', message: '索引任务参数不完整', hint: '选择已配置模型并使用有效批次大小', retryable: false } };
+      }
+      if (encoding) return { ok: false, error: { code: 'memory.encoding.busy', message: '已有编码正在执行', hint: '等待当前任务结束后重试', retryable: true } };
+      if (!vectorCfg.enabled) return { ok: false, error: { code: 'memory.vector.disabled', message: '向量存储已经关闭', hint: '启用向量存储后重试', retryable: true } };
+      encoding = true;
+      try {
+        const errors = [];
+        const commit = (options) => {
+          try { return save(options); } catch { return { ok: false, error: { code: 'memory.save.failed', message: '索引未能保存', hint: '检查状态目录和写入锁后重试；未保存批次已回退', retryable: true } }; }
+        };
+        let done = 0;
+        let total = modelSpaces.reduce((sum, space) => { const s = vectorStore.status({ space }); return sum + s.pending + s.failed; }, 0);
+        progress(0, total);
+        for (const space of modelSpaces) {
+          if (!vectorStore.pending({ space, limit: 1 }).length) continue;
+          const result = await withModel(space, async () => {
+            while (vectorStore.pending({ space, limit: 1 }).length) {
+              if (signal?.aborted) return { ok: false, error: { code: 'memory.index.cancelled', message: '索引任务已停止', hint: '已保存的批次保留，重新启动后自动补齐剩余记忆', retryable: true } };
+              const previous = vectorStore.pending({ space, limit }).map(({ entry }) => ({ entry,
+                slot: entry.vectors?.[space], hasSlot: Object.hasOwn(entry.vectors ?? {}, space),
+                vector: entry.vector, hasVector: Object.hasOwn(entry, 'vector') }));
+              const out = await encodeBatch(vectorStore, { space, limit, embed: (batch) => embed(batch, { modelSpace: space, signal }) });
+              const saved = commit({ incremental: true });
+              if (!saved?.ok) {
+                for (const old of previous) {
+                  if (old.hasSlot) old.entry.vectors[space] = old.slot; else delete old.entry.vectors[space];
+                  if (old.hasVector) old.entry.vector = old.vector; else delete old.entry.vector;
+                }
+                return saved;
+              }
+              done += (out.encoded || 0) + (out.failed || 0);
+              const remaining = vectorStore.status({ space });
+              total = Math.max(total, done + remaining.pending);
+              progress(done, total);
+              if (!out.ok) return out;
+              if (!out.encoded) break;
+              await new Promise((resolve) => setImmediate(resolve));
+            }
+            return { ok: true };
+          });
+          if (!result?.ok) {
+            if (!continueOnError || signal?.aborted || result?.error?.code === 'memory.save.failed') return result;
+            errors.push(result.error);
+          }
+        }
+        const saved = commit(errors.length ? {} : { backupLabel: 'index-complete' });
+        if (!saved?.ok) return saved;
+        if (errors.length) return { ok: false, error: { code: 'memory.index.partial', message: '部分模型索引未完成：' + errors.map((e) => e.message).join('；'), hint: errors[0].hint + '；其他可用模型已继续处理，后台会稍后重试失败项', retryable: true } };
+        progress(done, done);
+        return { ok: true, encoded: done, status: vectorStore.status() };
+      } finally { encoding = false; }
+    },
+
+    /** 管理重建：候选索引不参与读取/周期保存；全部成功后同步提交并保存。 */
+    async rebuildVectorIndexes({ modelSpaces, embed, limit = vectorCfg.batchSize, progress = () => {}, save,
+      withModel = async (_space, work) => work(), signal, modelIdentity = (space) => space } = {}) {
+      const fail = (code, message, hint, retryable = true) => ({ ok: false, error: { code, message, hint, retryable } });
+      if (encoding) return fail('memory.encoding.busy', '已有编码正在执行', '等待编码完成后重建');
+      if (!vectorCfg.enabled) return fail('memory.vector.disabled', '向量存储已经关闭', '先启用向量存储');
+      if (!Array.isArray(modelSpaces) || !modelSpaces.length || modelSpaces.length > 32
+        || modelSpaces.some((s) => typeof s !== 'string' || !/^[a-z0-9][a-z0-9._:@/-]{0,79}$/i.test(s))
+        || !Number.isInteger(limit) || limit < 1 || limit > 256 || typeof save !== 'function') {
+        return fail('memory.rebuild.invalid', '重建参数不完整', '指定有效模型空间、批量和同步保存入口', false);
+      }
+      encoding = true;
+      let recovery = null;
+      try {
+        recovery = createRebuildJournal(fullCardStore?.dir);
+        const spaces = [...new Set(modelSpaces)];
+        const originals = vectorStore.snapshot().filter(row => !row.nodeMemory);
+        const texts = originals.map((r) => String(r.text ?? ''));
+        const sourceKeys = originals.map((r) => indexFingerprint([r.id ?? null, r.text, r.from, r.to]));
+        const originalSlots = originals.map((r) => spaces.map((s) => r.vectors?.[s]));
+        const staged = createVectorStore({ now });
+        // 只复制编码所需文字，不复制旧向量、来源、叙事或模型配置。
+        staged.restore(texts.map((text) => ({ text })));
+        const total = originals.length * spaces.length;
+        let done = 0;
+        progress(0, total);
+        let resumed = 0;
+        for (const space of spaces) {
+          if (!originals.length) break;
+          const journal = recovery?.open(space, modelIdentity(space));
+          const keys = originals.map((r, i) => indexFingerprint([sourceKeys[i], r.vectors?.[space] ?? null]));
+          if (journal) for (let i = 0; i < keys.length; i++) {
+            const cached = journal.get(keys[i]);
+            if (cached) {
+              if (!staged.applyVector(i, cached.values, { space })) throw Object.assign(Error('checkpoint-vector'), { code: 'memory.checkpoint.corrupt' });
+              done++; resumed++;
+            }
+          }
+          progress(done, total);
+          if (!staged.pending({ space, limit: 1 }).length) continue;
+          const prepared = await withModel(space, async () => {
+          while (staged.status({ space }).pending > 0) {
+            if (signal?.aborted) return fail('memory.index.cancelled', '索引重建已停止', '旧索引保留，需要时重新提交重建');
+            const pending = staged.pending({ space, limit });
+            const result = await encodeBatch(staged, { space, limit, embed: (batch) => embed(batch, { modelSpace: space, signal }) });
+            journal?.append(pending.map(({ index }) => ({ key: keys[index], index: staged.entries()[index].vectors?.[space] })).filter((row) => row.index?.status === 'ready'));
+            done += result.encoded || 0;
+            progress(done, total);
+            if (!result.ok) return result;
+          }
+          return { ok: true };
+          });
+          if (!prepared?.ok) return prepared;
+        }
+        if (signal?.aborted) return fail('memory.index.cancelled', '索引重建已停止', '旧索引保留，需要时重新提交重建');
+        const current = vectorStore.entries().filter(row => !row.nodeMemory);
+        // 允许末尾追加新记忆，但拒绝重排、替换原记录或改写目标空间。
+        if (originals.some((r, i) => current[i] !== r || String(r.text ?? '') !== texts[i]
+          || spaces.some((s, j) => r.vectors?.[s] !== originalSlots[i][j]))) {
+          return fail('memory.rebuild.conflict', '重建期间原记录或目标索引已变化', '当前索引保持原样，请刷新后重新重建');
+        }
+        const candidates = staged.entries();
+        for (const space of spaces) {
+          const dim = candidates[0]?.vectors?.[space]?.dim;
+          if (dim && vectorStore.entries().some((r) => r.vectors?.[space]?.status === 'ready'
+            && r.vectors[space].values?.length && r.vectors[space].values.length !== dim)) {
+            return fail('embed.invalid', '同一模型空间的向量维度发生变化', '核对模型；不同模型使用新的索引空间，旧索引已保留', false);
+          }
+        }
+        const previous = originals.map((r) => ({ vectors: r.vectors, vector: r.vector,
+          hasVectors: Object.hasOwn(r, 'vectors'), hasVector: Object.hasOwn(r, 'vector') }));
+        const rollback = () => originals.forEach((r, i) => {
+          const old = previous[i];
+          if (old.hasVectors) r.vectors = old.vectors; else delete r.vectors;
+          if (old.hasVector) r.vector = old.vector; else delete r.vector;
+        });
+        // 从此处到保存/回退结束不得 await，避免其他读者见到未提交索引。
+        originals.forEach((r, i) => {
+          r.vectors = { ...(r.vectors ?? {}) };
+          for (const space of spaces) r.vectors[space] = candidates[i].vectors[space];
+          if (spaces.includes(vectorCfg.modelSpace)) {
+            const idx = r.vectors[vectorCfg.modelSpace];
+            r.vector = { values: idx.values, dim: idx.dim, at: idx.at };
+          }
+        });
+        try {
+          const saved = save({ backupLabel: 'index-rebuild' });
+          if (!saved?.ok) { rollback(); return saved?.error ? saved : fail('memory.save.failed', '重建结果未保存', '检查磁盘和写锁后重试；旧索引已保留'); }
+        } catch {
+          rollback();
+          return fail('memory.save.failed', '重建结果未保存', '检查磁盘和写锁后重试；旧索引已保留');
+        }
+        let warning = null;
+        try { recovery?.finish(); } catch { warning = { code: 'memory.checkpoint.finalize', message: '正式索引已保存，但检查点完成标记未写入', hint: '保留检查点文件并检查磁盘空间；不需要重新计算已保存索引', retryable: true }; }
+        return { ok: true, encoded: done, resumed, warning, status: vectorStore.status({ space: vectorCfg.modelSpace }) };
+      } catch (error) {
+        return fail(error?.code || 'memory.checkpoint.save-failed', '重建检查点未能安全读取或保存',
+          '已保存批次和旧索引保留；检查磁盘空间、检查点校验和写入锁后重试，不要删除检查点');
+      } finally { recovery?.close(); encoding = false; }
+    },
+
+    /** 内部重置原语；管理面的完整重建必须使用 rebuildVectorIndexes。 */
     rebuildVectors({ modelSpace = vectorCfg.modelSpace } = {}) {
+      if (encoding) return { ok: false, error: { code: 'memory.encoding.busy', message: '已有编码正在执行', hint: '等待编码完成后重建', retryable: true } };
       const space = modelSpace || vectorCfg.modelSpace;
       const count = vectorStore.rebuild({ space });
       return { ok: true, modelSpace: space, rebuilt: count, status: vectorStore.status({ space }) };
@@ -324,18 +520,20 @@ export function createMemoryKernel({ mode = 'narrative', now = () => Date.now(),
 
     /** 只读快照（测试与调试用）：叙事线为主 */
     snapshot() { return decayCard.records().slice(); },
+    /** 内核存档用：与记录同次保存，不能按记录是否变化决定要不要保存日期。 */
+    decayState() { return { lastDecayDay: decayCard.lastDecayDay }; },
 
     /**
      * 联想：这件事让她想起别的什么事（同一套可见性；不看来源平台）。
      * @returns {Array<{record:object, score:number, via:string}>}
      */
     recall({ text = '', tags = [], viewer = {}, exclude = null, max = 3 } = {}) {
-      return relatedTo({ text, tags }, visibleNarrative(viewer), { exclude, max });
+      return relatedTo({ text, tags }, visibleVector(viewer).filter(row => !row.silent), { exclude: indexedRecord.get(exclude) ?? exclude, max });
     },
 
     /** 主题簇（按标签聚；给"她最近老想起这件事"用） */
     clusters(viewer = {}, opts = {}) {
-      return cluster(visibleNarrative(viewer), opts);
+      return cluster(visibleVector(viewer).filter(row => !row.silent), opts);
     },
 
     /**
@@ -365,9 +563,9 @@ export function createMemoryKernel({ mode = 'narrative', now = () => Date.now(),
      * **只恢复衰减卡与向量**：全量卡有自己的 jsonl，**绝不在恢复时再写一遍**
      * （否则每次启动/看状态都会让它翻倍——顾问审阅抓到的真 bug）。
      */
-    restore(list = []) {
+    restore(list = [], decayState = null) {
       const arr = Array.isArray(list) ? list : [];
-      decayCard.restore(arr);
+      decayCard.restore(arr, decayState);
       vectorStore.restore(arr);
       return decayCard.records().length;
     },

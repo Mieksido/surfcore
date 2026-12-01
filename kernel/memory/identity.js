@@ -23,8 +23,9 @@ function makeFrom({ adapter, channel, kind, actor = null, at = Date.now() } = {}
 }
 
 /** 记录能给谁看（内部用：由 makeRecord 组装，不单独对外） */
-function makeTo({ owner = false, circle = [], sensitive = false } = {}) {
+function makeTo({ owner = false, circle = [], audiences = [], sensitive = false } = {}) {
   return {
+    audiences: (Array.isArray(audiences) ? audiences : []).filter(a => a && typeof a.adapter === 'string' && a.adapter && typeof a.channel === 'string' && a.channel && ['private','group'].includes(a.kind)).map(({adapter,channel,kind})=>({adapter,channel,kind})),
     owner: owner === true,                 // 这条是不是跟主人有关
     circle: Array.isArray(circle) ? [...new Set(circle.map(String))] : [], // 可见的频道集合（"同圈"）
     sensitive: sensitive === true,         // 敏感：永不进提示词
@@ -39,16 +40,18 @@ function makeTo({ owner = false, circle = [], sensitive = false } = {}) {
 export function makeRecord(input = {}) {
   const from = makeFrom(input.from ?? {});
   const to = makeTo(input.to ?? {});
-  // 场合标签：**只有“和主人的私聊”是 private**，其余一律 public。
-  // 适配器可以传 from.scene，但内核在这里收敛成唯一事实，避免各包各叫一套。
-  from.scene = from.kind === 'private' && to.owner === true ? 'private' : 'public';
+  from.scene = from.kind === 'group' ? 'public' : 'private';
+  const platform = from.adapter || 'unknown';
+  const custom = (Array.isArray(input.tags) ? input.tags : []).filter(tag => typeof tag === 'string' && !/^(platform|scene):/.test(tag));
+  const tags = [...new Set(['platform:'+platform,'scene:'+from.scene,...custom])];
   // 默认"同圈"至少包含自己：自己群里的记忆，在自己群里当然可见
   if (from.channel && !to.circle.includes(from.channel)) to.circle.push(from.channel);
   return {
     text: String(input.text ?? ''),
+    ...(input.silent === true && {silent:true}),
     media: Array.isArray(input.media) ? input.media : [],   // 只放"替身 + 路径"，不放假原件
     source: input.source === 'manual' ? 'manual' : (input.source === 'system' ? 'system' : 'user'),
-    tags: Array.isArray(input.tags) ? input.tags.map(String) : [],
+    tags: tags,
     importance: Number.isFinite(Number(input.importance)) ? Number(input.importance) : 8,
     from,
     to,
@@ -70,36 +73,40 @@ export function makeRecord(input = {}) {
  *   { channelId, kind:'group'|'private'|'other', isOwner, isAdmin,
  *     ownerReadsCircles, allowOnly:[], deny:[], allowAllWhenEmpty }
  */
+const kernelReader = Symbol('kernel memory reader');
+export const ownerMemoryViewer = () => ({[kernelReader]:true,adapter:'nexus',kind:'other',channelId:'core'});
+export const isOwnerMemoryViewer = viewer => viewer?.[kernelReader] === true;
+
 export function allowed(record, viewer = {}) {
   if (!record || !record.from || !record.to) return false;
 
   // ① 敏感：只给管理员视图，绝不进提示词
   if (record.to.sensitive) return viewer.isAdmin === true;
 
+  if (isOwnerMemoryViewer(viewer)) return Boolean(record.from.adapter && record.from.channel);
   const vChannel = String(viewer.channelId ?? '');
   const vKind = viewer.kind === 'group' ? 'group' : (viewer.kind === 'private' ? 'private' : 'other');
   const rKind = record.from.kind;
+  if (!record.from.adapter || !record.from.channel || !vChannel || !['private','group'].includes(rKind)) return false;
+  if (record.from.scene === 'private' && vKind !== 'private') return false;
 
-  // ②③ 群会话
-  if (vKind === 'group') {
-    if (rKind === 'private') return false;                        // 私聊记忆不进群
-    if (record.source === 'manual') return true;                  // 手动记录：管理员写的，进所有群（旧行为）
-    return record.to.circle.includes(vChannel);                   // 跨群只看同圈
-  }
+  const platform = viewer.adapter ?? viewer.platform;
+  if (!platform || !['group','private'].includes(vKind)) return false;
+  const samePlatform = record.from.adapter === platform;
+  const ownRoom = samePlatform && record.from.channel === vChannel && rKind === vKind;
+  if (record.tags?.includes('scope:source-only')) return ownRoom;
+  if (ownRoom) return true;
+  // Legacy unlabeled records are readable in their original room until their source supplies both tags.
+  if (record.tags?.[0] !== 'platform:'+record.from.adapter || record.tags?.[1] !== 'scene:'+(rKind === 'group' ? 'public' : 'private')) return false;
+  const key = JSON.stringify([record.from.adapter,record.from.channel]);
+  const matches = list => Array.isArray(list) && (list.includes(key) || samePlatform && list.includes(record.from.channel));
+  if (matches(viewer.deny)) return false;
+  const named = Array.isArray(record.to.audiences) && record.to.audiences.some(a => a?.adapter === platform && a.channel === vChannel && a.kind === vKind);
+  if (rKind === 'private') return vKind === 'private' && named;
+  if (vKind === 'group') return named || samePlatform && Array.isArray(record.to.circle) && record.to.circle.includes(vChannel);
+  if (named) return true;
+  if (!viewer.isOwner || !viewer.ownerReadsCircles || record.source === 'manual') return false;
+  if (viewer.allowOnly?.length) return matches(viewer.allowOnly);
+  return viewer.allowAllWhenEmpty === true;
 
-  // ④⑤ 私聊会话
-  if (vKind === 'private') {
-    if (rKind === 'private') return record.from.channel === vChannel;  // 只看自己的私聊
-    if (!viewer.isOwner) return false;                            // 群记忆进私聊：只给主人
-    if (viewer.ownerReadsCircles !== true) return false;          // 且必须显式开启
-    if (record.source === 'manual') return false;                 // 手动记录不进私聊（旧行为）
-    if ((viewer.deny ?? []).includes(record.from.channel)) return false;
-    const only = viewer.allowOnly ?? [];
-    if (only.length) return only.includes(record.from.channel);
-    // 白名单为空时：只有明确 allowAllWhenEmpty 才放行，避免配置写错变成"全放"
-    return viewer.allowAllWhenEmpty === true;
-  }
-
-  // other（未知会话类型）：只能看非用户产生的记录
-  return record.source !== 'user';
 }

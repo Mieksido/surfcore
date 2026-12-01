@@ -8,6 +8,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { normalizeVoiceProvider } from './providers.js';
+import { writeVoiceConfig, voiceConfigFailure } from './config-file.js';
+import { applyProviderFiles } from './provider-transaction.js';
 
 const DEFAULT_FILE = path.join('state', 'voice-providers.json');
 
@@ -15,17 +17,24 @@ function fileOf(file) { return path.resolve(file || DEFAULT_FILE); }
 
 export function readVoiceProviders(file) {
   try {
-    const raw = JSON.parse(fs.readFileSync(fileOf(file), 'utf8'));
-    return Array.isArray(raw) ? raw : (Array.isArray(raw?.providers) ? raw.providers : []);
-  } catch { return []; }
+    const raw = JSON.parse(fs.readFileSync(fileOf(file), 'utf8').replace(/^\uFEFF/, ''));
+    const list = Array.isArray(raw) ? raw : raw?.providers;
+    if (!Array.isArray(list) || (!Array.isArray(raw) && raw.version !== undefined && raw.version !== 1)) throw Error('shape');
+    const ids = new Set();
+    for (const item of list) {
+      if (!item || typeof item !== 'object' || Array.isArray(item) || typeof item.id !== 'string' || !item.id.trim() || ids.has(item.id)
+        || !normalizeVoiceProvider(item).ok) throw Error('entry');
+      ids.add(item.id);
+    }
+    return list;
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw Object.assign(Error('语音服务商配置无法读取或格式损坏'), voiceConfigFailure('voice-provider'));
+  }
 }
 
 function writeAll(file, list) {
-  const target = fileOf(file);
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  const tmp = `${target}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify({ version: 1, providers: list }, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tmp, target);
+  writeVoiceConfig(fileOf(file), `${JSON.stringify({ version: 1, providers: list }, null, 2)}\n`);
 }
 
 export function publicProvider(p = {}) {
@@ -38,7 +47,7 @@ export function listVoiceProviders({ file } = {}) {
 }
 
 export function upsertVoiceProvider({ file, provider } = {}) {
-  const list = readVoiceProviders(file);
+  let list; try { list = readVoiceProviders(file); } catch { return voiceConfigFailure('voice-provider'); }
   const existing = list.find((p) => String(p.id) === String(provider?.id ?? '')) ?? null;
   const merged = {
     ...existing,
@@ -68,15 +77,15 @@ export function upsertVoiceProvider({ file, provider } = {}) {
   };
   const idx = list.findIndex((p) => String(p.id) === next.id);
   if (idx >= 0) list[idx] = next; else list.push(next);
-  writeAll(file, list);
+  try { writeAll(file, list); } catch { return voiceConfigFailure('voice-provider', 'write'); }
   return { ok: true, provider: publicProvider(next), raw: next };
 }
 
 export function removeVoiceProvider({ file, id } = {}) {
-  const list = readVoiceProviders(file);
+  let list; try { list = readVoiceProviders(file); } catch { return voiceConfigFailure('voice-provider'); }
   const next = list.filter((p) => String(p.id) !== String(id ?? ''));
   if (next.length === list.length) return { ok: false, error: { code: 'voice-provider.not-found', message: `没有这个 provider：${id}` } };
-  writeAll(file, next);
+  try { writeAll(file, next); } catch { return voiceConfigFailure('voice-provider', 'write'); }
   return { ok: true, removed: String(id ?? '') };
 }
 
@@ -85,46 +94,34 @@ export function resolveVoiceProvider({ file, id } = {}) {
 }
 
 function tomlString(value) {
-  return String(value ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return JSON.stringify(String(value ?? '')).slice(1, -1);
 }
 
 function setTomlValue(text, key, value) {
   const line = `${key} = "${tomlString(value)}"`;
-  const re = new RegExp(`^(\\s*${key}\\s*=\\s*)"[^"]*"`, 'm');
-  if (re.test(text)) return text.replace(re, line);
+  const re = new RegExp(`^(\\s*${key}\\s*=\\s*)"(?:\\\\.|[^"\\\\])*"`, 'm');
+  if (re.test(text)) return text.replace(re, () => line);
   return `${text.replace(/\s*$/, '')}\n${line}\n`;
 }
 
 /** 把火山云配置真正写进模型工件；不返回任何 secret。 */
 export function applyCloudProviderConfig({ artifactDir, provider, voiceId } = {}) {
-  const root = path.resolve(String(artifactDir ?? ''));
-  if (!root || !fs.existsSync(root)) {
-    return { ok: false, code: 'voice-provider.model-missing', error: '模型目录不存在', hint: '先导入云端模型或重新定位' };
-  }
+  if (!artifactDir) return { ok: false, code: 'voice-provider.model-missing', error: '模型目录不存在', hint: '先导入云端模型或重新定位' };
+  let root;
+  try { root = fs.realpathSync(artifactDir); } catch { return { ok: false, code: 'voice-provider.model-missing', error: '模型目录不存在', hint: '先导入云端模型或重新定位' }; }
+  const vid = String(voiceId || provider.voiceId || 'age12-cloud');
+  if (!/^[a-z0-9][a-z0-9_.-]{0,79}$/i.test(vid)) return { ok: false, code: 'voice-provider.voice-path', error: '音色编号不是有效目录名', hint: '使用字母、数字、点、下划线或短横线，不要填写目录路径' };
   const configFile = path.join(root, 'config.toml');
-  try {
-    let text = fs.existsSync(configFile)
-      ? fs.readFileSync(configFile, 'utf8')
-      : (fs.existsSync(path.join(root, 'config.example.toml')) ? fs.readFileSync(path.join(root, 'config.example.toml'), 'utf8') : '');
+  const voiceFile = path.join(root, 'voices', vid, 'voice.json');
+  const out = applyProviderFiles(root, vid, ([rawConfig, rawVoice]) => {
+    const current = rawVoice ? JSON.parse(rawVoice.toString('utf8').replace(/^\uFEFF/, '')) : {};
+    if (!current || typeof current !== 'object' || Array.isArray(current)) throw Error('voice-shape');
+    let text = rawConfig?.toString('utf8') ?? (fs.existsSync(path.join(root, 'config.example.toml')) ? fs.readFileSync(path.join(root, 'config.example.toml'), 'utf8') : '');
     text = setTomlValue(text, 'cloud_app_id', provider.appId ?? '');
     text = setTomlValue(text, 'cloud_access_key', provider.accessKey ?? '');
     text = setTomlValue(text, 'cloud_resource', provider.resourceId || 'seed-icl-2.0');
-    fs.writeFileSync(configFile, text, 'utf8');
-  } catch (error) {
-    return { ok: false, code: 'voice-provider.config-write-failed', error: `写 config.toml 失败：${error?.message ?? error}` };
-  }
-
-  const vid = String(voiceId || provider.voiceId || 'age12-cloud');
-  const voiceDir = path.join(root, 'voices', vid);
-  const voiceFile = path.join(voiceDir, 'voice.json');
-  try {
-    const current = fs.existsSync(voiceFile) ? JSON.parse(fs.readFileSync(voiceFile, 'utf8')) : {};
-    current.engine = current.engine || 'cloud';
-    current.speaker = String(provider.speaker ?? '');
-    fs.mkdirSync(voiceDir, { recursive: true });
-    fs.writeFileSync(voiceFile, `${JSON.stringify(current, null, 2)}\n`, 'utf8');
-  } catch (error) {
-    return { ok: false, code: 'voice-provider.voice-write-failed', error: `写 voice.json 失败：${error?.message ?? error}` };
-  }
-  return { ok: true, configFile, voiceFile };
+    current.engine ||= 'cloud'; current.speaker = String(provider.speaker ?? '');
+    return [text, JSON.stringify(current, null, 2) + '\n'];
+  });
+  return out.ok ? { ...out, configFile, voiceFile } : out;
 }

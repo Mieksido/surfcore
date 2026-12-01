@@ -1,13 +1,65 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-10",
+  "updatedAt": "2026-11-30T08:42:40+08:00",
   "note": "每个模块的能力与位置。tools/capability-map.mjs 会用它渲染 CAPABILITY-MAP.md，并检查有没有模块漏登记、登记了却不存在。status: done | partial | missing",
   "modules": [
+    {
+      "id": "kernel.information-flows",
+      "path": "kernel/information-flows/",
+      "layer": "kernel",
+      "role": "保存信息流定义，向自主意识页面与模块接线提供同一份目录。",
+      "position": {
+        "dependsOn": [
+          "kernel.store"
+        ],
+        "dependedBy": [],
+        "mustNot": [
+          "packs",
+          "runtime"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "内置信息目的流、用户文件导入与按标识选用",
+          "status": "done",
+          "evidence": "tools/information-flow-library.test.mjs、tools/nexus-information-purpose-flow.test.mjs、ui/test-information-flows-browser.mjs",
+          "level": "persisted"
+        },
+        {
+          "name": "一级给鲸鱼娘自己的签名，二级由她独立判断，按当前请求返回结果",
+          "status": "done",
+          "level": "wired",
+          "evidence": "tools/level-two-information-flow.test.mjs、tools/host-butler-supervision.test.mjs"
+        }
+      ]
+    },
+    {
+      "id": "kernel.session-prompts",
+      "path": "kernel/session-prompts.js",
+      "layer": "kernel",
+      "role": "提供会话的官方提示词，由会话配置与运行时共同引用。",
+      "position": {
+        "dependsOn": [],
+        "dependedBy": [],
+        "mustNot": [
+          "runtime",
+          "packs"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "提供可编辑会话的默认提示词",
+          "status": "done",
+          "level": "wired",
+          "evidence": "tools/brain-session-presets.test.mjs"
+        }
+      ]
+    },
     {
       "id": "kernel.memory",
       "path": "kernel/memory/",
       "layer": "kernel",
-      "role": "记忆：两条线（叙事/向量）+ 两张卡（衰减/全量）+ 媒体库",
+      "role": "普通记忆使用向量写入和召回。媒体库保留原件，旧档可迁移。",
       "position": {
         "dependsOn": [
           "shared"
@@ -23,9 +75,9 @@
       },
       "capabilities": [
         {
-          "name": "入库三处写（全量卡/衰减卡/向量库）",
+          "name": "向量记忆写入、来源标签与访问范围",
           "status": "done",
-          "evidence": "memory.test.mjs「双存储，不是投影」",
+          "evidence": "tools/nexus-media-memory.test.mjs",
           "level": "persisted"
         },
         {
@@ -34,12 +86,13 @@
           "evidence": "memory.test.mjs 15 条"
         },
         {
-          "name": "衰减卡：五档清晰度、每天最多降一档、复习升档",
+          "name": "历史档案兼容 · 衰减卡：五档清晰度、每天最多降一档、复习升档",
           "status": "done",
-          "evidence": "kernel.test.mjs 衰减段"
+          "evidence": "kernel.test.mjs 衰减段；kernel/persistence.test.mjs 同日重启/跨日/旧档/空卡日期恢复",
+          "level": "persisted"
         },
         {
-          "name": "全量卡：入库即写、只追加、坏行跳过、尾部召回",
+          "name": "历史档案兼容 · 全量卡：入库即写、只追加、坏行跳过、尾部召回",
           "status": "done",
           "evidence": "archive.test.mjs",
           "level": "persisted"
@@ -53,7 +106,7 @@
         {
           "name": "媒体库：落盘/指纹去重/引用计数/保留期",
           "status": "done",
-          "evidence": "kernel.test.mjs"
+          "evidence": "kernel.test.mjs；kernel/senses/image-copy.test.mjs（独立目录原图/副本、关联保留、备份恢复、坏关系与回滚）"
         },
         {
           "name": "真实嵌入（HTTP /embeddings + 校验/归一/维度锁 + 本地假实现；入库与检索共用一次向量）",
@@ -107,8 +160,8 @@
         {
           "name": "媒体入库（包下好的字节 → 媒体库 → 记录里只留编号）",
           "status": "done",
-          "evidence": "media-wiring.test.mjs",
-          "level": "wired"
+          "evidence": "media-wiring.test.mjs + memory/media-persistence.test.mjs（目录/引用重启恢复、搬迁、原件校验、损坏写保护）",
+          "level": "persisted"
         },
         {
           "name": "多来源记忆（来源只是 from.adapter 的值，同一套流水线与读取）",
@@ -165,15 +218,15 @@
           "level": "wired"
         },
         {
-          "name": "向量待编码队列/编码/失败重试/重建（pending→ready/failed）",
+          "name": "向量待编码队列/编码/失败重试/重建（逐批保存、中断续算、旧索引原子替换）",
           "status": "done",
-          "evidence": "vector-index.test.mjs",
+          "evidence": "vector-index.test.mjs；index-protection.test.mjs；rebuild-atomic.test.mjs",
           "level": "wired"
         },
         {
-          "name": "向量状态与记忆库检索（records/indexed/pending/failed；语义搜索）",
+          "name": "向量状态与记忆库检索（真实检索方式、模型一致性、有界快照分页和查询取消）",
           "status": "done",
-          "evidence": "vector-index.test.mjs",
+          "evidence": "retrieval.test.mjs；library-pages.test.mjs；tools/memory-query-cancel.test.mjs；control.test.mjs；vector-index.test.mjs",
           "level": "wired"
         },
         {
@@ -181,6 +234,61 @@
           "status": "done",
           "evidence": "scene.test.mjs",
           "level": "wired"
+        },
+        {
+          "name": "模型目录校验与关联、服务商配置与密钥隔离、模型索引身份绑定",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "vector/models.test.mjs；memory/control.test.mjs；tools/host-memory.test.mjs"
+        },
+        {
+          "name": "模型进程归属、真实编码探测与失败处理",
+          "status": "done",
+          "level": "device",
+          "evidence": "vector/models.test.mjs；vector/legacy-artifact.test.mjs；verify-memory-local.mjs 三个真实模型隔离验收"
+        },
+        {
+          "name": "全量后台索引、未启用模型临时准备、新记忆自动维护、失败退避与停机保留进度",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "background-index.test.mjs；control.test.mjs；rebuild-atomic.test.mjs；vector-resume.test.mjs；tools/host-memory.test.mjs"
+        },
+        {
+          "name": "模型ZIP后台导入（独立暂存、校验、登记失败保旧）",
+          "status": "done",
+          "evidence": "vector/archive-import.test.mjs；tools/host-memory.test.mjs；ui/test-memory-hooks.mjs",
+          "level": "wired"
+        },
+        {
+          "name": "旧模型与运行时目录校验、原生编码、独立索引和进程回收",
+          "status": "done",
+          "level": "device",
+          "evidence": "vector/legacy-artifact.test.mjs；verify-memory-local.mjs：三个真实模型各 3 条固定文字编码/重建/检索/停止"
+        },
+        {
+          "name": "全量档案按快照分页、历史关键词过滤与非完整统计标记",
+          "status": "done",
+          "level": "wired",
+          "evidence": "narrative/archive-page.test.mjs；control.test.mjs；ui/test-memory-hooks.mjs"
+        },
+        {
+          "name": "向量空间三维投影",
+          "status": "done",
+          "level": "wired",
+          "evidence": "space.test.mjs；tools/memory-space-route.test.mjs；ui/test-memory-hooks.mjs；ui/test-memory-space.mjs"
+        },
+        {
+          "name": "随内核启动当前本地向量模型，停机后模型入口可重新开放",
+          "status": "done",
+          "level": "wired",
+          "evidence": "tools/host-start-all.test.mjs + tools/host-memory.test.mjs",
+          "note": "向量模式启动当前本地模型常驻；后台索引在存储启用时独立维护当前和已准备模型，云端依配置调用；禁用时回收自有进程。"
+        },
+        {
+          "name": "持久收录凭据与中断后档案精确续写",
+          "status": "done",
+          "evidence": "kernel/memory/admission.test.mjs：五个真实子进程中断点、旧索引/原件引用保留、损坏/替换拒绝",
+          "level": "persisted"
         }
       ]
     },
@@ -206,7 +314,7 @@
         {
           "name": "闸门：安静时段/每日上限/冷却/预算",
           "status": "done",
-          "evidence": "kernel.test.mjs"
+          "evidence": "kernel.test.mjs；kernel/settings/reflex.test.mjs"
         },
         {
           "name": "投递即占次数",
@@ -227,7 +335,7 @@
           "name": "完整的驱动权重与话题多样性",
           "status": "done",
           "legacy": "purpose-engine.js 2,302",
-          "evidence": "purpose.test.mjs",
+          "evidence": "purpose.test.mjs；kernel/settings/reflex.test.mjs",
           "level": "wired",
           "note": "不同需求不同上升速率；说出去了驱动降；没回应驱动加码；话题 6 小时内不重复"
         },
@@ -260,7 +368,7 @@
         {
           "name": "唤醒分级（私聊/@/提问/点名/关键词/任意）",
           "status": "done",
-          "evidence": "kernel.test.mjs"
+          "evidence": "kernel.test.mjs；kernel/settings/reflex.test.mjs"
         },
         {
           "name": "合批理由、群分层、鱼群密度、刷屏指令",
@@ -270,7 +378,7 @@
         {
           "name": "轮次守卫（按频道+人限次）",
           "status": "done",
-          "evidence": "turn-guard.test.mjs",
+          "evidence": "turn-guard.test.mjs；kernel/settings/reflex.test.mjs",
           "level": "wired"
         },
         {
@@ -328,7 +436,7 @@
         {
           "name": "收尾后重置（下一段重新算）",
           "status": "done",
-          "evidence": "closure.test.mjs",
+          "evidence": "closure.test.mjs；kernel/settings/reflex.test.mjs",
           "level": "persisted"
         },
         {
@@ -375,9 +483,10 @@
           "level": "wired"
         },
         {
-          "name": "管理界面（候选审核）",
-          "status": "missing",
-          "phase": 5
+          "name": "词库管理（候选审核、分页检索、版本冲突、保存回退与真实界面）",
+          "status": "done",
+          "level": "wired",
+          "evidence": "control.test.mjs；tools/host-lexicon.test.mjs；ui/test-memory-hooks.mjs"
         },
         {
           "name": "候选入口（learn_word → 只进候选，确认前不进提示词）",
@@ -421,7 +530,7 @@
       "id": "kernel.sticker",
       "path": "kernel/sticker/",
       "layer": "kernel",
-      "role": "表情库：她的收藏（只存 mediaId + 语义，不复制图片）",
+      "role": "图储与表情收藏：仅持有媒体编号和表达语义，原件由记忆保管",
       "position": {
         "dependsOn": [
           "shared"
@@ -471,6 +580,18 @@
           "name": "从原话推断情绪再挑（没给情绪也不瞎挑）",
           "status": "done",
           "evidence": "semantics.test.mjs",
+          "level": "wired"
+        },
+        {
+          "name": "图储管理：导入、检索/预览、名称/标签/用途编辑、使用范围、失败回退与重启恢复",
+          "status": "done",
+          "evidence": "kernel/sticker/pictures.test.mjs + tools/host-pictures.test.mjs + ui/test-five-system-navigation.mjs；tools/host-pictures.test.mjs（记忆未启用/停止后拒绝、再启用保留原件和私密范围）；kernel/sticker/edit.test.mjs：来源/原件/私密范围保持、原子校验、冲突、落盘回退、重载；ui/test-image-generation-browser.mjs：真实编辑与失败/四尺寸；kernel/senses/task-media.test.mjs（已有mediaId收藏、去重保留权限/来源、长期引用、旧上传兼容与失败回退）",
+          "level": "persisted"
+        },
+        {
+          "name": "表达按条件取收藏图：私密/公开边界、长期原件持有与真实来源",
+          "status": "done",
+          "evidence": "kernel/sticker/pictures.test.mjs（save_image/send_stored_image → 既有send_media）",
           "level": "wired"
         }
       ]
@@ -550,7 +671,7 @@
         {
           "name": "模型端口（剧本/规则/HTTP 三种实现）",
           "status": "done",
-          "evidence": "model-http.test.mjs"
+          "evidence": "model-http.test.mjs；model-response.test.mjs（结束凭据、工具阻断、真实模型归属与失败用量）"
         },
         {
           "name": "上下文预算（人格不剪→剪记忆→剪正文）",
@@ -563,9 +684,9 @@
           "evidence": "tools.test.mjs + tool-loop.test.mjs"
         },
         {
-          "name": "媒体理解：把对方发来的图片/语音写成一句话",
+          "name": "独立感官文字接入大脑（明确选用已完成任务，不重传原件）",
           "status": "done",
-          "evidence": "phase2.test.mjs",
+          "evidence": "kernel/senses/conversation.test.mjs：30组；kernel/kernel.test.mjs：未选识别结果不传原图",
           "level": "wired"
         },
         {
@@ -604,15 +725,15 @@
           "level": "wired"
         },
         {
-          "name": "识图（当前消息里的图片 → 模型内容段；最多 2 张/5MB；读不到/太大/格式不认会跳过并审计）",
+          "name": "底层图片消息转换工具（兼容函数保留；内核对话禁止原图直送）",
           "status": "done",
-          "evidence": "vision.test.mjs + kernel.test.mjs「识图」",
+          "evidence": "expression.test.mjs：底层显式图片转换；kernel/kernel.test.mjs与kernel/senses/conversation.test.mjs：内核禁止隐式上传",
           "level": "wired"
         },
         {
-          "name": "工具结果图片 → 模型内容段（tool 消息只留文字；图片另起 user 消息；坏图 dropped）",
+          "name": "底层工具图片转换兼容（内核对话关闭工具取图直送）",
           "status": "done",
-          "evidence": "expression.test.mjs「工具取回图片」+ vision.test.mjs",
+          "evidence": "expression.test.mjs：兼容转换；kernel/senses/conversation.test.mjs：工具图片不传给内核大脑",
           "level": "wired"
         }
       ]
@@ -678,9 +799,9 @@
           "level": "wired"
         },
         {
-          "name": "HTTP 传输（真服务只差地址；不含厂商逻辑）",
+          "name": "HTTP 传输（正文/凭据、音频校验、有界接收与取消；不含厂商逻辑）",
           "status": "done",
-          "evidence": "tts-http.test.mjs",
+          "evidence": "tts-http.test.mjs + synthesis-contract.test.mjs + audio-response.test.mjs",
           "level": "wired"
         },
         {
@@ -702,9 +823,9 @@
           "level": "wired"
         },
         {
-          "name": "模型工件导入（校验后复制；默认拒绝覆盖）",
+          "name": "模型工件导入（后台进度、安全取消、暂存校验、替换登记、失败回退、中断恢复）",
           "status": "done",
-          "evidence": "model-store.test.mjs",
+          "evidence": "model-store.test.mjs；models.test.mjs；recovery.test.mjs；import-jobs.test.mjs",
           "level": "wired"
         },
         {
@@ -726,9 +847,9 @@
           "level": "wired"
         },
         {
-          "name": "provider 配置持久化（0600；更新不清旧 Key）",
+          "name": "provider 配置持久化（损坏拒写、两文件中断恢复、更新不清旧Key）",
           "status": "done",
-          "evidence": "provider-config.test.mjs",
+          "evidence": "provider-config.test.mjs；recovery.test.mjs；provider-transaction.test.mjs",
           "level": "wired"
         },
         {
@@ -798,9 +919,9 @@
           "level": "wired"
         },
         {
-          "name": "通用 HTTP TTS 传输（endpoint/path/bodyTemplate；不认厂商）",
+          "name": "通用 HTTP TTS 传输（endpoint/path/bodyTemplate；音频类型/32MiB上限/取消；不认厂商）",
           "status": "done",
-          "evidence": "tts-http.test.mjs",
+          "evidence": "tts-http.test.mjs + synthesis-contract.test.mjs + audio-response.test.mjs",
           "level": "wired"
         },
         {
@@ -814,6 +935,13 @@
           "status": "done",
           "evidence": "model-store.test.mjs",
           "level": "wired"
+        },
+        {
+          "name": "总启动按类型装载；朗读与状态跟随当前所选模型；失败重试、排空、自有进程回收",
+          "status": "done",
+          "level": "wired",
+          "evidence": "kernel/voice/lifecycle.test.mjs + tools/host-start-all.test.mjs",
+          "note": "启动选中对应模型，后续朗读只用用户当前选择且已就绪的模型；未知/停止不冒充运行。就绪沿用端点连接探测，真实发声与云端鉴权另验收，不自动发收费探测。"
         }
       ]
     },
@@ -876,8 +1004,15 @@
         {
           "name": "记忆方式/向量参数设置（mode/开关/modelSpace/批量/注入上限）",
           "status": "done",
-          "evidence": "limits.test.mjs",
+          "evidence": "limits.test.mjs；tools/host-pictures.test.mjs（未启用/失败停止后设置不可写）",
           "level": "wired"
+        },
+        {
+          "name": "条件反射模式配置与真实状态管理",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "kernel/settings/reflex.test.mjs（14组）；tools/host-reflex.test.mjs；ui/test-reflex-browser.mjs",
+          "note": "目的、唤醒、限频、收尾配置；修订冲突与执行互斥、失败回退、重启恢复；管理卡翻面；不代替自主意识/管家判断"
         }
       ]
     },
@@ -899,9 +1034,9 @@
       },
       "capabilities": [
         {
-          "name": "原子写 + .bak",
+          "name": "逐批增量刷盘、完整合并、有效快照保留、旧增量校验归档与新目录恢复",
           "status": "done",
-          "evidence": "expression.test.mjs"
+          "evidence": "expression.test.mjs；kernel/memory/index-protection.test.mjs；state-changes.test.mjs；state-archive.test.mjs"
         },
         {
           "name": "读坏降级（recovered 文件，不动原文件）",
@@ -912,6 +1047,36 @@
           "name": "跨进程单写者锁（wx + pid + 陈旧锁回收）",
           "status": "done",
           "evidence": "wiring.test.mjs"
+        },
+        {
+          "name": "完整备份隔离恢复验收（加载、向量检索、保存重载、源校验）",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "tools/verify-memory-restore.test.mjs；ROUND-20261113-CODEX-KERNEL-ACCEPTANCE.md实际3891条恢复副本证据"
+        },
+        {
+          "name": "ZIP受限路径/类型/结构校验与流式解包",
+          "status": "done",
+          "level": "wired",
+          "evidence": "zip.test.mjs；memory/vector/archive-import.test.mjs及voice/import-jobs.test.mjs真实导入接线"
+        },
+        {
+          "name": "媒体原件独立去重备份、完整依赖校验与新目录恢复（中断写保护）",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "kernel/memory/media-backup.test.mjs（独立副本、增量、重启搬迁、丢失/坏原件、旧快照、空间/复制失败、真实硬中断、路径与轮转）；tools/index-backups.test.mjs"
+        },
+        {
+          "name": "任务安全归档、分页历史与请求键保留（中断可恢复）",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "kernel/store/task-archive.test.mjs；kernel/senses/senses.test.mjs；kernel/image-generation/control.test.mjs；ui/test-senses-browser.mjs；ui/test-image-generation-browser.mjs"
+        },
+        {
+          "name": "任务、记忆、媒体及恢复凭据完整副本与新目录恢复",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "tools/task-backups.test.mjs：独立搬迁、三写锁、未知不重发、只补图片保存、全量与半行档案恢复、缺件/坏档拒绝、复制失败、两个真实进程中断点；kernel/memory/admission.test.mjs"
         }
       ]
     },
@@ -997,7 +1162,7 @@
           "level": "wired"
         },
         {
-          "name": "外部用量上报（桌宠/脚本自己报；没报就没有）",
+          "name": "外部用量上报（外部来源/脚本自己报；没报就没有）",
           "status": "partial",
           "note": "接口与汇总已实现并有单测；还没有调用方接进来"
         },
@@ -1290,339 +1455,6 @@
       ]
     },
     {
-      "id": "pack.qq",
-      "path": "packs/qq/",
-      "layer": "packs",
-      "role": "平台包：QQ（OneBot v11 协议；网关用户自备，不随包分发）",
-      "position": {
-        "dependsOn": [
-          "shared"
-        ],
-        "dependedBy": [
-          "app"
-        ],
-        "mustNot": [
-          "kernel"
-        ]
-      },
-      "capabilities": [
-        {
-          "name": "收：WS 连接/心跳看门狗/指数退避重连",
-          "status": "done",
-          "evidence": "receiver.test.mjs"
-        },
-        {
-          "name": "收：消息段解析（文本/图/语音/视频/@/引用/表情）",
-          "status": "done",
-          "evidence": "qq.test.mjs"
-        },
-        {
-          "name": "收：notice 拍一拍→事件（不加新字段）",
-          "status": "done",
-          "evidence": "qq.test.mjs"
-        },
-        {
-          "name": "收：畸形帧守卫 / 自发回声忽略",
-          "status": "done",
-          "evidence": "receiver.test.mjs"
-        },
-        {
-          "name": "发：拆条 + CQ 转义 + 引用",
-          "status": "done",
-          "evidence": "qq.test.mjs"
-        },
-        {
-          "name": "发：媒体（图片/语音）",
-          "status": "done",
-          "evidence": "qq.test.mjs"
-        },
-        {
-          "name": "发：AI 标识可见化",
-          "status": "done",
-          "evidence": "qq.test.mjs"
-        },
-        {
-          "name": "渠道工具层（22 个 OneBot 动作：只读/写/管理分级，默认只开只读）",
-          "status": "done",
-          "evidence": "tools.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "act 意图接线（内核只说要做一件事，包翻译成调用）",
-          "status": "done",
-          "evidence": "qq.test.mjs + tools.test.mjs"
-        },
-        {
-          "name": "写/管理开关进设置页（默认关）",
-          "status": "done",
-          "evidence": "qq.test.mjs（act 段）"
-        },
-        {
-          "name": "42 工具对账（5 OneBot + 18 桥接 + 12 由 intent 取代 + 7 个明确缺口）",
-          "status": "partial",
-          "evidence": "QQ-TOOL-MAP.md（逐个写明落点/取代/不搬理由）"
-        },
-        {
-          "name": "媒体下载（渠道侧下字节，上限/超时/失败可见）",
-          "status": "done",
-          "evidence": "media-download.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "网关画像（SnowLuma / NapCat / Lagrange；认不出不瞎猜）",
-          "status": "done",
-          "evidence": "gateway-import.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "导入计划（zip slip 检查、去掉顶层目录、写明\"导入≠启动\"）",
-          "status": "done",
-          "evidence": "gateway-import.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "导入执行（解压/哈希/来源由调用方注入，可单独测）",
-          "status": "done",
-          "evidence": "gateway-import.test.mjs",
-          "level": "device"
-        },
-        {
-          "name": "UI 声明（菜单 QQ + 页面\"导入网关\"）",
-          "status": "done",
-          "evidence": "ui.test.mjs + 实跑 ui",
-          "level": "wired"
-        },
-        {
-          "name": "连接参数进设置（ws/http/token/主人号，文本型）",
-          "status": "done",
-          "evidence": "settings.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "主人识别（ownerId 来自设置；不填就分不清）",
-          "status": "done",
-          "evidence": "settings.test.mjs + app 接线",
-          "level": "wired"
-        },
-        {
-          "name": "群规模（缓存 10 分钟 / 并发合并 / 失败返回 0）",
-          "status": "done",
-          "evidence": "group-info.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "把群人数塞进事件 to.memberCount（内核才判得了大群）",
-          "status": "done",
-          "evidence": "qq.test.mjs + group-info.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "合并转发（收）：拍平成文本（媒体占位、取不到如实标注）",
-          "status": "done",
-          "evidence": "forward.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "桥接语义工具（16 个；读写分级，写默认关；key 由频道自动补）",
-          "status": "done",
-          "evidence": "bridge-tools.test.mjs + qq.test.mjs「桥接语义工具」段",
-          "level": "wired"
-        },
-        {
-          "name": "群历史（OneBot get_group_msg_history，可选 messageSeq）",
-          "status": "done",
-          "evidence": "tools.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "按消息/表情 id 取图（base64 → 字节；坏图进 dropped，不假装成功）",
-          "status": "done",
-          "evidence": "bridge-tools.test.mjs「图片工具」+ expression.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "断线补历史（重连拉群历史；silent=true；只入记忆不唤醒）",
-          "status": "done",
-          "evidence": "history.test.mjs + kernel/silent-wake.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "输出纯文本（Markdown 清理：标题/加粗/斜体/代码/链接/引用）",
-          "status": "done",
-          "evidence": "text.test.mjs",
-          "level": "wired"
-        }
-      ]
-    },
-    {
-      "id": "pack.bilibili",
-      "path": "packs/bilibili/",
-      "layer": "packs",
-      "role": "平台包：B站（异步渠道；cookie 用户自备）",
-      "position": {
-        "dependsOn": [
-          "shared"
-        ],
-        "dependedBy": [
-          "app"
-        ],
-        "mustNot": [
-          "kernel"
-        ]
-      },
-      "capabilities": [
-        {
-          "name": "四本额度账",
-          "status": "done",
-          "evidence": "bilibili.test.mjs"
-        },
-        {
-          "name": "生物钟（窗口内醒 + 随机跳过）",
-          "status": "done",
-          "evidence": "bilibili.test.mjs"
-        },
-        {
-          "name": "选片（去重优先/偏好加权）",
-          "status": "done",
-          "evidence": "bilibili.test.mjs"
-        },
-        {
-          "name": "plan() 合成一次计划",
-          "status": "done",
-          "evidence": "bilibili.test.mjs"
-        },
-        {
-          "name": "网络层（视频信息/发评论/登录态检查；cookie 用户自备）",
-          "status": "done",
-          "evidence": "api.test.mjs"
-        },
-        {
-          "name": "网络错误分类与下一步（登录失效/风控/评论关闭）",
-          "status": "done",
-          "evidence": "api.test.mjs"
-        },
-        {
-          "name": "网络层（评论/动态/名片读接口）",
-          "status": "done",
-          "evidence": "api.test.mjs + tools/cli.mjs bili sync",
-          "level": "wired",
-          "note": "评论/动态/名片是模块内的读接口，动态已由 bili sync 真调用；私信不做"
-        },
-        {
-          "name": "内容→统一事件（来源/标签/重要度，平台信息进 tags）",
-          "status": "done",
-          "evidence": "emitter.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "轮询接事件流（去重/退避/单次上限）",
-          "status": "done",
-          "evidence": "poller.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "分享文本（标题+链接纯文本，不依赖卡片渲染）",
-          "status": "done",
-          "evidence": "share.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "分享范围 off/text/miniapp（旧值兼容：card:false、cardMode:link）",
-          "status": "done",
-          "evidence": "share.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "分享槽位（一天固定点/同点只跑一次/错过 10 分钟补跑；接进 plan()）",
-          "status": "done",
-          "evidence": "slots.test.mjs + bilibili.test.mjs「分享槽位接进 plan()」",
-          "level": "wired"
-        },
-        {
-          "name": "动态解析/排版/增量计划（首次只建基线；只推新的；已见上限）",
-          "status": "done",
-          "evidence": "dynamics.test.mjs + tools/cli.mjs bili sync",
-          "note": "首次只建基线、只推新的、已见上限；由 bili sync 调用（定时交给外部）",
-          "level": "wired"
-        },
-        {
-          "name": "分享槽位命令（bili due/--mark；可被外部计划任务定时调用）",
-          "status": "done",
-          "evidence": "slots.test.mjs + tools/cli.mjs bili due",
-          "level": "wired"
-        },
-        {
-          "name": "分享卡选择（tags 还原标题/链接；6 天冷却；重要度优先；槽位轮换）",
-          "status": "done",
-          "evidence": "share.test.mjs + job.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "分享任务（到点→选卡→提示词→模型→发群；逐群失败可见，成功才记状态）",
-          "status": "done",
-          "evidence": "job.test.mjs + tools/cli.mjs bili run",
-          "level": "wired"
-        },
-        {
-          "name": "动态同步命令（首次基线/只推新的/入库；一次一拉，定时交给外部）",
-          "status": "done",
-          "evidence": "dynamics.test.mjs + tools/cli.mjs bili sync",
-          "level": "wired"
-        }
-      ]
-    },
-    {
-      "id": "pack.desktop-pet",
-      "path": "packs/desktop-pet/",
-      "layer": "packs",
-      "role": "平台包：桌宠（本地进程；通道在仓库外）",
-      "position": {
-        "dependsOn": [
-          "shared"
-        ],
-        "dependedBy": [
-          "app"
-        ],
-        "mustNot": [
-          "kernel"
-        ]
-      },
-      "capabilities": [
-        {
-          "name": "气泡队列（TTL + 上限）",
-          "status": "done",
-          "evidence": "pet.test.mjs"
-        },
-        {
-          "name": "专注门（硬停/载体互斥）",
-          "status": "done",
-          "evidence": "pet.test.mjs"
-        },
-        {
-          "name": "语音三条件决策",
-          "status": "done",
-          "evidence": "pet.test.mjs"
-        },
-        {
-          "name": "长轮询（注入 transport + 退避 + 去重 + 不抛不崩）",
-          "status": "done",
-          "evidence": "poll.test.mjs"
-        },
-        {
-          "name": "桌宠 API 形状（11 条路由 + 回环/同源/JSON/令牌闸门）",
-          "status": "partial",
-          "evidence": "api.test.mjs",
-          "note": "形状与闸门已实现；HTTP 服务器在壳（仓库外），还没接"
-        },
-        {
-          "name": "语音音频跨适配器（send_media 的 audio 路径 → 带音频气泡）",
-          "status": "done",
-          "evidence": "pet.test.mjs「语音：跨大适配器送到桌宠」",
-          "level": "wired"
-        }
-      ]
-    },
-    {
       "id": "tools.gate",
       "path": "tools/",
       "layer": "dev",
@@ -1777,43 +1609,6 @@
       ]
     },
     {
-      "id": "pack.web",
-      "path": "packs/web/",
-      "layer": "packs",
-      "role": "联网：安全抓取 + 可配搜索（小适配器 + 模块；不新增层）",
-      "position": {
-        "dependsOn": [
-          "shared"
-        ],
-        "dependedBy": [
-          "app"
-        ],
-        "mustNot": [
-          "kernel"
-        ]
-      },
-      "capabilities": [
-        {
-          "name": "安全抓取（http/https、禁内网/环回/私有 IP、DNS 全量检查、手动重定向、限量/超时）",
-          "status": "done",
-          "evidence": "fetch.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "联网搜索（端点/密钥由设置或环境给；没配明确报错）",
-          "status": "done",
-          "evidence": "web.test.mjs + pack.test.mjs",
-          "level": "wired"
-        },
-        {
-          "name": "工具面 web_fetch/web_search（小适配器 toolDeclarations/runTool）",
-          "status": "done",
-          "evidence": "web.test.mjs + pack.test.mjs",
-          "level": "wired"
-        }
-      ]
-    },
-    {
       "id": "kernel.runtime",
       "path": "kernel/runtime.js",
       "layer": "kernel",
@@ -1847,6 +1642,571 @@
           "name": "运行时状态（started/uptime/mode/records/vector）",
           "status": "done",
           "evidence": "runtime.test.mjs",
+          "level": "wired"
+        },
+        {
+          "name": "持续周期调度、并发启动互斥、停止等待与保存拒绝反馈",
+          "status": "done",
+          "level": "wired",
+          "evidence": "runtime-repeat.test.mjs；tools/host-memory.test.mjs；tools/host-kernel-lifecycle.test.mjs（整机启停入口、跨正文交接、异常清理、结果重载与未知任务去重；宿主装配变化）"
+        }
+      ]
+    },
+    {
+      "id": "kernel.brain",
+      "path": "kernel/brain/",
+      "layer": "kernel",
+      "role": "大脑模型选择、私密配置与调用生命周期；记忆/人格提示词由既有表达流程提供",
+      "position": {
+        "dependsOn": [
+          "kernel.store",
+          "kernel.expression"
+        ],
+        "dependedBy": [
+          "kernel.index"
+        ],
+        "mustNot": [
+          "runtime",
+          "packs",
+          "tools"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "宿主或兼容端点的显式选择、备份与损坏写保护",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "kernel/brain/control.test.mjs；tools/host-brain.test.mjs"
+        },
+        {
+          "name": "模型请求互斥、停止取消、完整超时与记忆提示词接线",
+          "status": "done",
+          "level": "wired",
+          "evidence": "kernel/brain/wiring.test.mjs；control.test.mjs（失败不覆盖上次成功模型）；kernel/expression/model-lifetime.test.mjs；model-response.test.mjs"
+        },
+        {
+          "name": "真实宿主模型授权调用验收",
+          "status": "partial",
+          "level": "wired",
+          "note": "已按安装宿主公开接口实现并通过假服务测试；尚未重新加载真实宿主验证"
+        }
+      ]
+    },
+    {
+      "id": "kernel.image-generation",
+      "path": "kernel/image-generation/",
+      "layer": "kernel",
+      "role": "表达内部生图：显式本地/服务商模型、持久任务、单次生成与结果入图储；原件归记忆",
+      "position": {
+        "dependsOn": [
+          "kernel.store",
+          "kernel.expression",
+          "kernel.memory",
+          "kernel.sticker",
+          "kernel.local-models"
+        ],
+        "dependedBy": [
+          "kernel.index"
+        ],
+        "mustNot": [
+          "runtime",
+          "packs",
+          "tools"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "本地兼容HTTP与服务商同步/异步生图，管理接口接线",
+          "status": "done",
+          "level": "wired",
+          "evidence": "kernel/image-generation/transport.test.mjs；control.test.mjs；tools/host-image-generation.test.mjs（隔离服务，非真实收费模型）；tools/host-kernel-lifecycle.test.mjs（未启动记忆禁止生图存储）"
+        },
+        {
+          "name": "请求键去重、持久任务、硬退出恢复与未知结果禁止自动重发",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "kernel/image-generation/control.test.mjs（含实际子进程硬退出）；provider-recovery.test.mjs（查询鉴权/限流/过期/超时/断线后重开只GET；提交408未知且不重发）"
+        },
+        {
+          "name": "结果先暂存，保存失败只补保存；私密图储与生成来源持久化",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "kernel/image-generation/control.test.mjs（原件/图储重载、保存失败回退、下载域名确认后只取回结果）"
+        },
+        {
+          "name": "用户ZIP导入与本地模型托管进程",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "kernel/image-generation/models.test.mjs；tools/host-image-generation.test.mjs；ui/test-image-models.mjs；ui/test-image-models-browser.mjs；kernel/local-models/shutdown.test.mjs（14组停止异常/身份/写锁/登记补保存）；kernel/local-models/control-shutdown.test.mjs（5组感官/生图组合关闭、并发与在途取消不重发）",
+          "note": "独立ZIP/文件摘要、后台导入、明确执行许可、实例健康身份、句柄启停、选用及遗留核对已接线；测试为轻量Node服务，非真实GPU模型。普通权重ZIP需按完整包契约准备，不自动下载。"
+        },
+        {
+          "name": "生图操作UI、后台任务卡与真实模型验收",
+          "status": "partial",
+          "level": "wired",
+          "evidence": "ui/test-image-generation.mjs；ui/test-image-generation-browser.mjs；ui/test-image-models.mjs；ui/test-image-models-browser.mjs（临时内核+轻量模型服务，4尺寸、跨页、只补保存、回包丢失/重载不重发及本地ZIP启停）",
+          "note": "操作UI与共享后台任务已接线；按用户限制不做本机GPU推理，真实模型/收费服务和正式宿主窗口未验收"
+        }
+      ]
+    },
+    {
+      "id": "tools.host-model",
+      "path": "tools/dsh-model-port.mjs",
+      "layer": "dev",
+      "role": "既有宿主装配壳：原生模型流与统一端口互译，不读取凭据、不创建会话",
+      "position": {
+        "dependsOn": [
+          "kernel.expression"
+        ],
+        "mustNot": [
+          "runtime",
+          "packs"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "当前模型跟随、固定选择、文字/工具流翻译与终态校验",
+          "status": "done",
+          "level": "wired",
+          "evidence": "tools/dsh-model-port.test.mjs；tools/host-brain.test.mjs"
+        }
+      ]
+    },
+    {
+      "id": "kernel.senses",
+      "path": "kernel/senses/",
+      "layer": "kernel",
+      "role": "感官：独立视觉与人声转写，本地/服务商选择，持久任务与显式记忆收录",
+      "position": {
+        "dependsOn": [
+          "kernel.memory",
+          "kernel.expression",
+          "kernel.store",
+          "kernel.local-models"
+        ],
+        "dependedBy": [
+          "app"
+        ],
+        "mustNot": [
+          "runtime",
+          "packs"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "视觉/听觉独立本地HTTP与服务商配置",
+          "status": "done",
+          "evidence": "kernel/senses/senses.test.mjs; tools/host-senses.test.mjs",
+          "level": "persisted"
+        },
+        {
+          "name": "图片/帧组识别与PCM WAV/Ogg Opus转写协议",
+          "status": "done",
+          "evidence": "kernel/senses/senses.test.mjs；audio.test.mjs（WAV完整块、Ogg CRC/头/续包/末页、固定协议采样率发送前拦截）；provider-validation.test.mjs（唯一完整文字与时长）",
+          "level": "wired"
+        },
+        {
+          "name": "持久请求去重、只读查询、未知不重发与结果副本恢复",
+          "status": "done",
+          "evidence": "kernel/senses/senses.test.mjs；provider-validation.test.mjs（实际HTTP、视觉/听觉超时/断线/拒绝，重开同键不重发，完整结果私密收录与原件重载）",
+          "level": "persisted"
+        },
+        {
+          "name": "原件复用和显式私密记忆收录",
+          "status": "done",
+          "evidence": "kernel/senses/senses.test.mjs；kernel/memory/admission.test.mjs；ui/test-senses-browser.mjs；显式恢复本机保存，不重复调用模型；materials.test.mjs（四图顺序、图储原件/隐私/引用保留、确认模型变化拒绝）；kernel/senses/image-copy.test.mjs、tools/host-image-copy.test.mjs（可选原图/副本入库与只发送副本）；task-media.test.mjs、tools/host-sense-media.test.mjs（任务/直接原图只读取回、归档、坏件、引用收藏与回滚）",
+          "level": "persisted"
+        },
+        {
+          "name": "视觉听觉操作页与共享后台任务",
+          "status": "done",
+          "evidence": "ui/test-senses.mjs; ui/test-senses-browser.mjs；ui/test-senses-materials.mjs（混合来源、大小/数量限制、失败/取消）；真实React多图/图储分页与空错误、确认失效、双击去重；ui/test-image-copy.mjs、ui/test-senses-browser.mjs（本机副本、原图/透明度保持、取消/卸载、四尺寸）；ui/test-sense-media.mjs及真实React（任务材料预览/音频/下载、私密收藏、丢回执只读核对、迟到卸载）",
+          "level": "wired"
+        },
+        {
+          "name": "本地感官ZIP导入和托管启停",
+          "status": "done",
+          "evidence": "kernel/senses/models.test.mjs；tools/host-senses.test.mjs；ui/test-sense-models-browser.mjs（轻量测试包，非真实模型权重）；kernel/local-models/shutdown.test.mjs（14组停止异常/身份/写锁/登记补保存）；kernel/local-models/control-shutdown.test.mjs（5组感官/生图组合关闭、并发与在途取消不重发）",
+          "level": "persisted"
+        },
+        {
+          "name": "真实视觉/听觉模型与供应商验收",
+          "status": "missing",
+          "evidence": "按用户显存限制仅假服务，不下载/推理/收费"
+        },
+        {
+          "name": "已完成识别结果的只读对话核对（主人私聊、材料与结果副本一致）",
+          "status": "done",
+          "level": "wired",
+          "evidence": "conversation.test.mjs：30组；管理UI选用/提问另见dialogue.test.mjs及ui/test-senses-browser.mjs；外部协议待接"
+        },
+        {
+          "name": "视觉/听觉混合结果管理提问与取回（共享草稿、确认模型、取消、持久去重）",
+          "status": "done",
+          "level": "wired",
+          "evidence": "dialogue.test.mjs11组含混合图音；dialogue-history.test.mjs14组；tools/host-senses-dialogue.test.mjs10组；ui/test-senses-draft.mjs与UI12组；真实React混合选择/切页草稿/重新确认/取回、4尺寸；真实模型未验收"
+        },
+        {
+          "name": "本机音频识别副本与原件保留（可取消、关联取回、备份恢复）",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "kernel/senses/audio-copy.test.mjs10组；tools/host-audio-copy.test.mjs；ui/test-audio-copy.mjs10组；ui/test-audio-copy-browser.mjs真实WAV/MP3解码、四尺寸、确认上传、原件下载和取消；其他编码受浏览器支持限制",
+          "note": "管理界面处理，原件仅保留；模型只接收16kHz单声道PCM WAV副本。M4A/FLAC容器检查通过，真实编码样本兼容性未全覆盖。"
+        },
+        {
+          "name": "本机视频抽帧与原视频保留（时间点、任务绑定、独立媒体与完整备份）",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "kernel/senses/video-frames.test.mjs；tools/host-video-frames.test.mjs；ui/test-video-frames.mjs；ui/test-video-frames-browser.mjs真实WebM四帧颜色/时间、四尺寸、取消/卸载、原视频下载",
+          "note": "管理界面支持有完整时长信息的MP4/WebM，20MiB/120秒，1–4帧均匀采样。只发送帧图；真实MP4编码/全平台兼容与模型理解质量未全面验收。"
+        }
+      ]
+    },
+    {
+      "id": "kernel.local-models",
+      "path": "kernel/local-models/",
+      "layer": "kernel",
+      "role": "内核内部共用模型包工具：流式校验、独立安装、持久操作、进程所有权；不定义能力业务，也不是新层",
+      "position": {
+        "dependsOn": [
+          "kernel.store",
+          "kernel.expression"
+        ],
+        "dependedBy": [
+          "kernel.image-generation",
+          "kernel.senses"
+        ],
+        "mustNot": [
+          "runtime",
+          "packs"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "完整ZIP清单、逐文件摘要与独立版本保留",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "kernel/image-generation/models.test.mjs；kernel/senses/models.test.mjs"
+        },
+        {
+          "name": "实例身份校验、进程句柄启停、遗留记录核对与请求去重",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "kernel/image-generation/models.test.mjs；kernel/senses/models.test.mjs；kernel/local-models/shutdown.test.mjs（14组停止异常/身份/写锁/登记补保存）；kernel/local-models/control-shutdown.test.mjs（5组感官/生图组合关闭、并发与在途取消不重发）"
+        }
+      ]
+    },
+    {
+      "id": "kernel.butler",
+      "path": "kernel/butler/",
+      "layer": "kernel",
+      "role": "管家：开发者清单与一级声明条件解释、持久登记；插件生命期，不重定级、不驱动申诉",
+      "position": {
+        "dependsOn": [
+          "kernel.store"
+        ],
+        "dependedBy": [
+          "kernel.index"
+        ],
+        "mustNot": [
+          "runtime",
+          "packs"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "规范清单盘查及1管家/2内核/3模块路由登记",
+          "status": "partial",
+          "level": "persisted",
+          "evidence": "butler.test.mjs 22组、registry.test.mjs 13组；tools/extension-install.test.mjs 20组及host-extension-install.test.mjs：安装体检/确认/撤权/隔离/中断/登记接线；各正式包入口覆盖待验"
+        },
+        {
+          "name": "规则端口只收一级、二三级禁止进入管家规则",
+          "status": "done",
+          "level": "wired",
+          "evidence": "kernel/butler/rules.test.mjs 4组及tools/extension-gates.test.mjs 16组接线；policy-audit.test.mjs 18组；开发者v2清单规定条件，二三级禁止进入"
+        },
+        {
+          "name": "插件生命期与内核停止隔离、只读状态",
+          "status": "done",
+          "level": "wired",
+          "evidence": "tools/host-butler.test.mjs；apply创建、卸载关闭、kernel/stop不关闭；productionReady=false"
+        },
+        {
+          "name": "开发者一级policy声明接收与确定条件执行",
+          "status": "done",
+          "level": "wired",
+          "evidence": "kernel/gates/policy-audit.test.mjs 18组、tools/extension-gates.test.mjs默认引擎真实运输、host-extension-install.test.mjs新清单导入；缺资料故障，规则不符否决"
+        }
+      ]
+    },
+    {
+      "id": "kernel.gates",
+      "path": "kernel/gates/",
+      "layer": "kernel",
+      "role": "内核内部许可控制：共享登记、分流、签名与一次消费；不是管家规则或新架构层",
+      "position": {
+        "dependsOn": [
+          "kernel.butler",
+          "kernel.reflex"
+        ],
+        "dependedBy": [
+          "app.extensions"
+        ],
+        "mustNot": [
+          "runtime",
+          "packs"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "一级双签与二级独立判断、许可一次消费及签名回执",
+          "status": "partial",
+          "level": "wired",
+          "evidence": "butler/butler.test.mjs 22组；tools/extension-gates.test.mjs 16组：冻结运输、伪造/缺签/重放/撤权；extension-gate-lifecycle.test.mjs 26组：同步撤权明确确认、回包超时、幂等关闭、更新/卸载关闭期间busy、重装后旧接线隔离、未知与安装写锁释放；extension-close-failure.test.mjs 9组：关闭失败保旧包/暂存/锁，关闭成功后原token重试；butler-integration-acceptance.test.mjs 18组：安装/三级分流/停核/重启/卸载整链路；真实判断端口及正式包启用待接"
+        },
+        {
+          "name": "人格记忆判断与自主意识接口实现",
+          "status": "missing",
+          "evidence": "用户明确后续做；当前仅可信judgeKernel端口，无默认批准；条件反射不申诉"
+        },
+        {
+          "name": "判断审计落盘、封存分页、离线归档与故障闭闸",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "kernel/gates/policy-audit.test.mjs：去正文摘要、重开/分页/写失败/坏历史/真实进程中断；宿主同源history；备份重核审计；tools/butler-audit-archive.test.mjs 17组：10000满额、跨段分页、原件保留、三处硬退出恢复、旧许可不复活"
+        }
+      ]
+    },
+    {
+      "id": "app.extensions",
+      "path": "tools/extension-install.mjs",
+      "layer": "app",
+      "role": "既有根宿主的扩展安装/接线装配函数；不增设业务层",
+      "position": {
+        "dependsOn": [
+          "kernel.gates",
+          "runtime.host"
+        ],
+        "dependedBy": [],
+        "mustNot": []
+      },
+      "capabilities": [
+        {
+          "name": "扩展ZIP体检、暂存确认、更新撤权、隔离卸载与中断保护",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "tools/extension-install.test.mjs 20组、host-extension-install.test.mjs；仅临时目录，未启用正式模块"
+        },
+        {
+          "name": "已安装身份绑定冻结运输中的闸门消息",
+          "status": "partial",
+          "level": "wired",
+          "evidence": "tools/extension-gates.test.mjs 16组、extension-session.test.mjs 18组、extension-loader.test.mjs 14组、候选195项；extension-management.test.mjs 20组与host-extension-install.test.mjs：管理启停路由和实际实例状态已接，正式缺可信装配/真实判断时零加载拒绝；业务回执仍待接"
+        },
+        {
+          "name": "开发者离线体检与无内核独立示例",
+          "status": "done",
+          "level": "wired",
+          "evidence": "tools/developer-contract.test.mjs仅runtime+示例26例：三级能力异步规则/执行期间停用重开，不跨实例执行或发送完成；model-pack-check.test.mjs 9组实际CLI结构体检、不运行模型"
+        },
+        {
+          "name": "管家登记与扩展安装材料离线完整副本、新目录恢复与重核",
+          "status": "done",
+          "level": "persisted",
+          "evidence": "tools/extension-backups.test.mjs 17组；历史/隔离/Unicode、锁、坏证据、旧许可不恢复、两真实进程中断；不是自动修复或自动启用"
+        }
+      ]
+    },
+    {
+      "id": "kernel.reflex",
+      "path": "kernel/reflex/",
+      "layer": "kernel",
+      "role": "内核条件反射2.5级有限规则判定；不导入补丁代码，不依赖模型或平台",
+      "position": {
+        "dependsOn": [],
+        "dependedBy": [
+          "kernel.gates",
+          "kernel.butler"
+        ],
+        "mustNot": [
+          "runtime",
+          "packs",
+          "tools"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "按优先级判断反射弧、缺资料报错与未匹配拒绝",
+          "status": "partial",
+          "level": "wired",
+          "evidence": "kernel/reflex/policy.test.mjs 11组；tools/reflex-mod-workspace.test.mjs真实补丁经冻结运输取得签名后执行；正式安装启停与UI尚未接入"
+        }
+      ]
+    },
+    {
+      "id": "app.reflex-mods",
+      "path": "tools/reflex-mod-workspace.mjs",
+      "layer": "app",
+      "role": "既有宿主的反射弧管理：原版备份、独立库存、冲突预检、真实代码覆盖与运行切换；不新增业务层",
+      "position": {
+        "dependsOn": [
+          "kernel.butler",
+          "kernel.reflex",
+          "app.extensions"
+        ],
+        "dependedBy": [],
+        "mustNot": []
+      },
+      "capabilities": [
+        {
+          "name": "补丁文件导入、红黄绿冲突关系、真实代码替换和原件恢复",
+          "status": "partial",
+          "level": "persisted",
+          "evidence": "workspace25组、application22组、host-extension-install同源HTTP；左右列表、排序、冲突与恢复UI已接。ui/test-reflex-running-browser.mjs验证真实宿主与便携装配：页面实际覆盖模块、无模型端口的2.5签名消费、关核不执行/不补做、恢复原版与重载停用；正式DSH待验收"
+        },
+        {
+          "name": "候选覆盖安装代码、先撤权停止再切换与宿主管理API",
+          "status": "partial",
+          "level": "wired",
+          "evidence": "tools/reflex-mod-application.test.mjs 22组；实际模块及依赖行为改变、停不下来不覆盖、启动失败不冒充运行、候选与实际安装区分、坏状态不复用旧结果；正式DSH未重载验收"
+        },
+        {
+          "name": "工作台选择中断恢复、死进程锁归档与完整备份",
+          "status": "partial",
+          "level": "persisted",
+          "evidence": "reflex-recovery.test.mjs12组含真实硬退出；reflex-backups.test.mjs10组：原版/补丁/排序/候选/代码完整恢复，活锁拒绝与旧v1备份兼容；同源工作台恢复API和页面均已接，完整备份CLI已接、专门UI未做；安装器故障事务仍需人工核对"
+        },
+        {
+          "name": "候选与实际补丁证据分离、未知顺序与可解释冲突",
+          "status": "partial",
+          "level": "wired",
+          "evidence": "reflex-status10组、application22组、ui/test-reflex-mods.mjs；ui/test-reflex-mods-browser.mjs真实安装器/浏览器：上传、冲突、拖动、实际代码替换、丢回包不重放、中断恢复通过；正式插件待验"
+        }
+      ]
+    },
+    {
+      "id": "kernel.abilities",
+      "path": "kernel/abilities/",
+      "layer": "kernel",
+      "role": "内核能力目录、主人开关和包导入",
+      "position": {
+        "dependsOn": [
+          "kernel"
+        ],
+        "dependedBy": [],
+        "mustNot": [
+          "packs",
+          "runtime"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "内核能力目录、主人开关和包导入",
+          "status": "done",
+          "evidence": "tools/record-abilities.test.mjs、tools/kernel-pack.test.mjs",
+          "level": "wired"
+        },
+        {
+          "name": "外接模块按已应用的反射弧直接调用内核登记能力",
+          "status": "done",
+          "evidence": "tools/extension-assembly.test.mjs、tools/reflex-bundle-runtime.test.mjs",
+          "level": "wired"
+        }
+      ]
+    },
+    {
+      "id": "kernel.nexus.ring",
+      "path": "kernel/nexus/ring/",
+      "layer": "kernel",
+      "role": "实践会话续接、逐次节点判断、节点留存与世界观索引",
+      "position": {
+        "dependsOn": [
+          "kernel"
+        ],
+        "dependedBy": [],
+        "mustNot": [
+          "packs",
+          "runtime"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "实践会话续接、逐次节点判断、节点留存与世界观索引",
+          "status": "done",
+          "evidence": "tools/nexus-mounted-chain.test.mjs、tools/nexus-media-memory.test.mjs",
+          "level": "persisted"
+        }
+      ]
+    },
+    {
+      "id": "kernel.nexus.memory",
+      "path": "kernel/nexus/memory/",
+      "layer": "kernel",
+      "role": "通过完整来源标识定位向量记忆原件",
+      "position": {
+        "dependsOn": [
+          "kernel"
+        ],
+        "dependedBy": [],
+        "mustNot": [
+          "packs",
+          "runtime"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "通过完整来源标识定位向量记忆原件",
+          "status": "done",
+          "evidence": "tools/nexus-media-memory.test.mjs",
+          "level": "wired"
+        }
+      ]
+    },
+    {
+      "id": "kernel.nexus.integration",
+      "path": "kernel/nexus/integration/",
+      "layer": "kernel",
+      "role": "将人格授权、个人与环境状态、通用实践端口接入自主意识",
+      "position": {
+        "dependsOn": [
+          "kernel"
+        ],
+        "dependedBy": [],
+        "mustNot": [
+          "packs",
+          "runtime"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "将人格授权、个人与环境状态、通用实践端口接入自主意识",
+          "status": "partial",
+          "evidence": "tools/nexus-mounted-chain.test.mjs、tools/nexus-desktop-binding.test.mjs，正式人格待绑定",
+          "level": "wired"
+        }
+      ]
+    },
+    {
+      "id": "kernel.nexus.app",
+      "path": "kernel/nexus/app/",
+      "layer": "kernel",
+      "role": "自主意识行为环、状态页与会话记录",
+      "position": {
+        "dependsOn": [
+          "kernel"
+        ],
+        "dependedBy": [],
+        "mustNot": [
+          "packs",
+          "runtime"
+        ]
+      },
+      "capabilities": [
+        {
+          "name": "自主意识行为环、状态页与会话记录",
+          "status": "done",
+          "evidence": "ui/test-clean-release-browser.mjs、tools/nexus-role-practice.test.mjs",
           "level": "wired"
         }
       ]
