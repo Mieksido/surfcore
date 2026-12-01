@@ -11,7 +11,7 @@ import { importModelArtifact } from './model-store.js';
 import {
   listVoiceProviders, upsertVoiceProvider, removeVoiceProvider, resolveVoiceProvider, applyCloudProviderConfig,
 } from './provider-config.js';
-import { createHttpVoiceTransport } from './tts-http.js';
+import { createHttpVoiceTransport, DEFAULT_TTS_HTTP } from './tts-http.js';
 import { voiceConfigFailure } from './config-file.js';
 import { pendingProviderConfig } from './provider-transaction.js';
 import { createVoiceImportJobs } from './import-jobs.js';
@@ -43,6 +43,18 @@ function deleteImportedZip(sourceDir) {
   }
 }
 
+// Old provider records store /tts and an empty template even when the form
+// only saved vendor credentials. A local bridge declares its own wire format.
+function inheritsBridgeTransport(provider, runtime) {
+  if ((provider.path || DEFAULT_TTS_HTTP.path) !== DEFAULT_TTS_HTTP.path || Object.keys(provider.bodyTemplate || {}).length) return false;
+  if (runtime.path === DEFAULT_TTS_HTTP.path && !Object.keys(runtime.bodyTemplate).length) return false;
+  try {
+    const endpoint = new URL(provider.endpoint);
+    return ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)
+      && endpoint.href.replace(/\/+$/, '') === new URL(runtime.endpoint).href.replace(/\/+$/, '');
+  } catch { return false; }
+}
+
 export function createVoiceModels({ configFile = DEFAULT_FILE, providersFile = DEFAULT_PROVIDERS, runtime = null, importArtifact = importModelArtifact } = {}) {
   const file = configFile;
   const providers = providersFile;
@@ -54,6 +66,26 @@ export function createVoiceModels({ configFile = DEFAULT_FILE, providersFile = D
   const importJobs = createVoiceImportJobs({ configFile: file, providersFile: providers,
     preflight: async () => pending.size || importing || closeFlight ? importBusy() : rt.status() });
   const stopping = () => ({ ok: false, code: 'voice-model.stopping', error: '语音模型正在停止', hint: '等待停止完成后重试', retryable: true });
+  async function synthesize({ modelId, text = '', voiceId = '', signal }, noCache = false) {
+    const cfg = readModelConfig(file);
+    if (!cfg.ok) return cfg;
+    const model = cfg.models[String(modelId ?? '')];
+    if (!model) return { ok: false, code: 'voice-model.unknown', error: `没有这个模型：${modelId}` };
+    const blocked = pendingProviderConfig(model.artifactDir);
+    if (blocked) return blocked;
+    const provider = model.kind === 'cloud' ? resolveVoiceProvider({ file: providers, id: model.id }) : null;
+    const request = { text, voiceId: voiceId || provider?.voiceId || model.voiceId, noCache, signal };
+    if (!provider?.endpoint || inheritsBridgeTransport(provider, model.runtime)) {
+      return rt.synthesize({ modelId, ...request });
+    }
+    return createHttpVoiceTransport({
+      endpoint: provider.endpoint,
+      apiKey: provider.accessKey ?? provider.apiKey ?? provider.key ?? '',
+      path: provider.path,
+      bodyTemplate: provider.bodyTemplate,
+    }).synthesize(request);
+  }
+
   const api = {
     async status() {
       const st = await rt.status();
@@ -93,25 +125,9 @@ export function createVoiceModels({ configFile = DEFAULT_FILE, providersFile = D
       return relinkModel({ file, modelId, dir });
     },
 
-    async probe(modelId, text = '你好。', { signal } = {}) {
-      const cfg = readModelConfig(file);
-      if (!cfg.ok) return cfg;
-      const model = cfg.models[String(modelId ?? '')];
-      if (!model) return { ok: false, code: 'voice-model.unknown', error: `没有这个模型：${modelId}` };
-      const blocked = pendingProviderConfig(model.artifactDir); if (blocked) return blocked;
-      // 试合成必须绕过服务端缓存：同一文本改了音色/配置后也要听见新声音。
-      if (model.kind === 'cloud') {
-        const provider = resolveVoiceProvider({ file: providers, id: model.id });
-        if (provider?.endpoint) {
-          return createHttpVoiceTransport({
-            endpoint: provider.endpoint,
-            apiKey: provider.accessKey ?? provider.apiKey ?? provider.key ?? '',
-            path: provider.path,
-            bodyTemplate: provider.bodyTemplate,
-          }).synthesize({ text, voiceId: provider.voiceId || model.voiceId, noCache: true, signal });
-        }
-      }
-      return rt.synthesize({ modelId, text, noCache: true, signal });
+    probe(modelId, text = '你好。', { signal } = {}) {
+      // A preview must reflect the current voice and credentials.
+      return synthesize({ modelId, text, signal }, true);
     },
 
     async importModel({ sourceDir, targetDir, force = false, deleteSource = false, model = {} } = {}) {
@@ -177,24 +193,8 @@ export function createVoiceModels({ configFile = DEFAULT_FILE, providersFile = D
       return removeVoiceProvider({ file: providers, id });
     },
 
-    async synthesize({ modelId, text = '', voiceId = '', signal } = {}) {
-      const cfg = readModelConfig(file);
-      if (!cfg.ok) return cfg;
-      const model = cfg.models[String(modelId ?? '')];
-      if (!model) return { ok: false, code: 'voice-model.unknown', error: `没有这个模型：${modelId}` };
-      const blocked = pendingProviderConfig(model.artifactDir); if (blocked) return blocked;
-      if (model.kind === 'cloud') {
-        const provider = resolveVoiceProvider({ file: providers, id: model.id });
-        if (provider?.endpoint) {
-          return createHttpVoiceTransport({
-            endpoint: provider.endpoint,
-            apiKey: provider.accessKey ?? provider.apiKey ?? provider.key ?? '',
-            path: provider.path,
-            bodyTemplate: provider.bodyTemplate,
-          }).synthesize({ text, voiceId: voiceId || provider.voiceId || model.voiceId, signal });
-        }
-      }
-      return rt.synthesize({ modelId, text, voiceId, signal });
+    synthesize(request = {}) {
+      return synthesize(request);
     },
   };
   // 同一个公共面供内核与管理页使用：停止等待已接受的合成/装载，不放进新请求。

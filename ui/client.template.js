@@ -178,14 +178,13 @@ window.__ModuleLoader__.load({
 [aria-expanded=true]>.sc-module-fold-label::after{transform:rotate(45deg)}
 button:active>.sc-module-fold-label{transform:translateY(1px)}
 @media(prefers-reduced-motion:reduce){.sc-module-fold-label::after{transition:none}}
-/* 固定画框：内部按 1120×840（4:3）排版，打开时换算为 2080×1560 屏幕像素。
-   不监听窗口缩放；窗口放不下时滚动，放得下时居中。
-   画框里的尺寸一律跟画框走（cqw / cqh），不要再写 vw / vh，也不要按窗口宽度写 @media。 */
-.sc-root{position:relative;display:flex;height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;border-radius:16px;background:#02050b;
+/* 主界面以 1120×840 排版。以 2080×1560 物理像素为上限，按宿主留给面板的宽、高等比居中。 */
+.sc-root{position:relative;display:flex;width:100%;height:100%;min-width:0;min-height:0;box-sizing:border-box;overflow:clip;border-radius:16px;background:#02050b;
   color:#cfe6ff;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
-.sc-frame-slot{position:relative;flex:0 0 auto;margin:auto;overflow:hidden;border-radius:16px;width:var(--sc-fixed-width);height:var(--sc-fixed-height)}
+.sc-root:focus-visible{outline:2px solid #79c8ee;outline-offset:-2px}
+.sc-frame-slot{position:relative;flex:0 0 auto;margin:auto;overflow:hidden;border-radius:16px;width:calc(1120px * var(--sc-frame-scale,0));height:calc(840px * var(--sc-frame-scale,0))}
 .sc-frame{position:absolute;left:0;top:0;width:1120px;height:840px;
-  transform:scale(var(--sc-fixed-scale,1));transform-origin:0 0;container-type:size;
+  transform:scale(var(--sc-frame-scale,0));transform-origin:0 0;container-type:size;
   display:flex;flex-direction:column;overflow:hidden;border-radius:16px;
   background:radial-gradient(120% 90% at 50% 8%, #0b1b33 0%, #060d1a 46%, #03060d 100%);
   box-shadow:inset 0 0 90px rgba(29,78,216,.20), inset 0 0 2px rgba(56,189,248,.5)}
@@ -1088,12 +1087,47 @@ button:active>.sc-module-fold-label{transform:translateY(1px)}
       const zoom = width > 0 && seen.width > 0 ? seen.width / width : 1;
       return { left: seen.left, top: seen.top, width, height, zoom };
     };
-    /* 屏幕像素只在打开时换算一次；外窗口变化只影响滚动区域，不改排版/画布。 */
-    const fixedFrameStyle = () => {
-      const ratio = Number(window.devicePixelRatio);
-      const dpr = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
-      return { '--sc-fixed-width': (2080 / dpr) + 'px', '--sc-fixed-height': (1560 / dpr) + 'px', '--sc-fixed-scale': 2080 / (1120 * dpr) };
-    };
+    function displayRatio() {
+      const value = Number(window.devicePixelRatio);
+      return Number.isFinite(value) && value > 0 ? value : 1;
+    }
+
+    function subscribeDisplayRatio(notify) {
+      let query;
+      function watch() {
+        query?.removeEventListener('change', watch);
+        query = window.matchMedia(`(resolution: ${displayRatio()}dppx)`);
+        query.addEventListener('change', watch);
+        notify();
+      }
+      watch();
+      window.addEventListener('resize', notify);
+      return () => {
+        query.removeEventListener('change', watch);
+        window.removeEventListener('resize', notify);
+      };
+    }
+
+    const FRAME_DESIGN_WIDTH = 1120;
+    const FRAME_DESIGN_HEIGHT = 840;
+    const FRAME_PIXEL_SCALE = 2080 / FRAME_DESIGN_WIDTH;
+
+    function useFrameFit(viewportRef) {
+      const ratio = React.useSyncExternalStore(subscribeDisplayRatio, displayRatio);
+      React.useLayoutEffect(() => {
+        const viewport = viewportRef.current;
+        if (!viewport) return;
+        function fit() {
+          const scale = Math.min(FRAME_PIXEL_SCALE / ratio,
+            viewport.clientWidth / FRAME_DESIGN_WIDTH, viewport.clientHeight / FRAME_DESIGN_HEIGHT);
+          viewport.style.setProperty('--sc-frame-scale', String(scale));
+        }
+        fit();
+        const observer = new ResizeObserver(fit);
+        observer.observe(viewport);
+        return () => observer.disconnect();
+      }, [viewportRef, ratio]);
+    }
 
     function useStars(canvasRef) {
       useEffect(() => {
@@ -1108,7 +1142,8 @@ button:active>.sc-module-fold-label{transform:translateY(1px)}
         }));
         const fit = () => {
           const rect = frameBox(canvas);
-          const dpr = Math.min((window.devicePixelRatio || 1) * rect.zoom, 2);
+          // Keep the stars sharp even when a panel opened in a small window is enlarged.
+          const dpr = FRAME_PIXEL_SCALE;
           canvas.width = Math.max(1, Math.floor(rect.width * dpr));
           canvas.height = Math.max(1, Math.floor(rect.height * dpr));
           g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1158,7 +1193,7 @@ button:active>.sc-module-fold-label{transform:translateY(1px)}
 
         const fit = () => {
           const box = frameBox(canvas);
-          const dpr = Math.min((window.devicePixelRatio || 1) * box.zoom, 2);
+          const dpr = FRAME_PIXEL_SCALE;
           canvas.width = Math.max(1, Math.floor(box.width * dpr));
           canvas.height = Math.max(1, Math.floor(box.height * dpr));
           g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2724,6 +2759,8 @@ button:active>.sc-module-fold-label{transform:translateY(1px)}
           if (typeof ResizeObserver === 'function' && wrapRef.current) {
             observer = new ResizeObserver(onResize);
             observer.observe(wrapRef.current);
+            const slot = wrapRef.current.closest('.sc-frame-slot');
+            if (slot) observer.observe(slot);
           }
         } catch (error) { /* 忽略 */ }
         return () => {
@@ -4776,7 +4813,8 @@ button:active>.sc-module-fold-label{transform:translateY(1px)}
     }
 
     function Panel({ onDismiss, detailTarget } = {}) {
-      const frameStyle = useMemo(fixedFrameStyle, []);
+      const viewportRef = useRef(null);
+      useFrameFit(viewportRef);
       const frameRef = useRef(null);
       const memoryTasks = useMemoryTasks();
       const voiceTasks = useVoiceTasks();
@@ -4960,8 +4998,8 @@ button:active>.sc-module-fold-label{transform:translateY(1px)}
       return h(React.Fragment, null,
         h('style', null, CSS),
         h(Boundary, null, h('div', {
-          className: 'sc-root',
-          style: frameStyle,
+          className: 'sc-root', role: 'region', 'aria-label': 'SurfCore 主画框', tabIndex: 0,
+          ref: viewportRef,
           onContextMenu: (e) => {
             if (isEditableContextTarget(e.target)) return;
             e.preventDefault();

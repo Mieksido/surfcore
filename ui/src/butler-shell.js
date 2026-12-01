@@ -3,8 +3,7 @@ function ButlerPopup({children, closeButton, panelRef, showArt = true, portrait 
     showArt && h('img', {src:portrait, alt:'', draggable:false}),
     h('div', {className:'sc-maid-popup-content'}, children), closeButton);
 }
-// The panel is centered when it fits and scrollable when it does not. Anchor
-// the book to the portion visible inside its scrollport, excluding scrollbars.
+// Keep the interactive overlays aligned with the centered 4:3 frame.
 function ButlerPanelAnchor({frameRef, children}) {
   const anchorRef = useRef(null);
   React.useLayoutEffect(() => {
@@ -14,19 +13,14 @@ function ButlerPanelAnchor({frameRef, children}) {
     function align() {
       const bounds = viewport.getBoundingClientRect();
       const page = frame.getBoundingClientRect();
-      const left = Math.max(0, page.left - bounds.left);
-      const top = Math.max(0, page.top - bounds.top);
-      const right = Math.min(viewport.clientWidth, page.right - bounds.left);
-      const bottom = Math.min(viewport.clientHeight, page.bottom - bounds.top);
-      Object.assign(anchor.style, {left:`${left}px`, top:`${top}px`,
-        width:`${Math.max(0,right-left)}px`, height:`${Math.max(0,bottom-top)}px`});
+      Object.assign(anchor.style, {left:`${page.left - bounds.left}px`, top:`${page.top - bounds.top}px`,
+        width:`${page.width}px`, height:`${page.height}px`});
     }
     align();
     const observer = new ResizeObserver(align);
     observer.observe(viewport);
     observer.observe(frame);
-    viewport.addEventListener('scroll', align, {passive:true});
-    return () => {observer.disconnect(); viewport.removeEventListener('scroll', align);};
+    return () => observer.disconnect();
   }, [frameRef]);
   return h('div', {ref:anchorRef, className:'sc-paper-anchor'}, children);
 }
