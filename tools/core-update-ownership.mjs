@@ -77,7 +77,11 @@ export async function waitForInstalledHosts(root) {
   }
 }
 
-export function cachePath(id) { return path.join(os.tmpdir(),'surfcore-download-'+id); }
+export function cachePath(id) {
+  let root = os.tmpdir();
+  try { root = fs.realpathSync.native(root); } catch {}
+  return path.join(root,'surfcore-download-'+id);
+}
 export function removeClaimCache(id) {
   const target=cachePath(id);
   if (!fs.existsSync(target)) return;
