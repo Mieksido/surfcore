@@ -75,15 +75,29 @@ export function normalizeSummary(text, { maxChars = DEFAULT_SUMMARY.maxChars } =
   return s.slice(0, cap);
 }
 
+function sliceHead(s, cap) {
+  if (s.length <= cap) return s;
+  const code = s.charCodeAt(cap - 1);
+  return s.slice(0, code >= 0xd800 && code <= 0xdbff ? cap - 1 : cap);
+}
+
 /** 合并旧摘要与新摘要（模型没合并时兜底；保留旧事实在前的顺序） */
 export function mergeSummary(previous = '', addition = '', { maxChars = DEFAULT_SUMMARY.maxChars } = {}) {
+  const cap = Math.max(80, Number(maxChars) || DEFAULT_SUMMARY.maxChars);
   const old = String(previous ?? '').trim();
   const add = String(addition ?? '').trim();
-  if (!old) return add.slice(0, Math.max(80, Number(maxChars) || DEFAULT_SUMMARY.maxChars));
-  if (!add) return old.slice(0, Math.max(80, Number(maxChars) || DEFAULT_SUMMARY.maxChars));
-  if (old.includes(add)) return old.slice(0, Math.max(80, Number(maxChars) || DEFAULT_SUMMARY.maxChars));
-  const cap = Math.max(80, Number(maxChars) || DEFAULT_SUMMARY.maxChars);
-  return `${old}\n${add}`.slice(0, cap);
+  if (!old) return sliceHead(add, cap);
+  if (!add) return sliceHead(old, cap);
+  if (old.includes(add)) return sliceHead(old, cap);
+  if (add.includes(old)) return sliceHead(add, cap);
+  const combined = `${old}\n${add}`;
+  if (combined.length <= cap) return combined;
+  const keptAdd = sliceHead(add, cap);
+  const room = cap - keptAdd.length - 1;
+  if (room <= 0) return keptAdd;
+  let oldTail = old.slice(-room);
+  if (oldTail.charCodeAt(0) >= 0xdc00 && oldTail.charCodeAt(0) <= 0xdfff) oldTail = oldTail.slice(1);
+  return oldTail ? `${oldTail}\n${keptAdd}` : keptAdd;
 }
 
 /** 给提示词用的摘要块（没摘要就空串） */
