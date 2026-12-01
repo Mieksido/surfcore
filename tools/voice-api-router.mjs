@@ -63,7 +63,7 @@ function readJson(req, limit = 1024 * 1024) {
  * @param {object} opts { models, readBody?, beforeMutation? }；宿主可注入入口检查。
  * @returns {{handle:(req,res,url)=>Promise<void>}}
  */
-export function createVoiceApiRouter({ models, readBody = readJson, beforeMutation = () => {} } = {}) {
+export function createVoiceApiRouter({ models, readBody = readJson, beforeMutation = () => {}, onModelReady } = {}) {
   if (!models || typeof models.status !== 'function') throw new Error('语音路由需要 models');
   return {
     async handle(req, res, url) {
@@ -127,6 +127,7 @@ export function createVoiceApiRouter({ models, readBody = readJson, beforeMutati
               : action === 'select' ? models.select(modelId)
                 : action === 'relink' ? models.relink(modelId, String(body.dir ?? ''))
                   : await voiceRequestLifetime(req, res, signal => models.probe(modelId, String(body.text ?? ''), { signal }));
+          if (out.ok && (action === 'load' || action === 'select')) await onModelReady?.(modelId, req);
           if (out.ok) send(res, 200, out);
           else send(res, 400, voiceModelFailure(out));
           return;

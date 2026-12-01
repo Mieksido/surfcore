@@ -94,6 +94,12 @@ export function createVoiceModels({ configFile = DEFAULT_FILE, providersFile = D
       return { ...st, active: st.active ?? '', models: st.ok ? st.models : [], providers: providersList };
     },
 
+    selected() {
+      const cfg = readModelConfig(file);
+      const model = cfg.ok && cfg.models[cfg.active];
+      return model ? { modelId: model.id, kind: model.kind } : null;
+    },
+
     list() {
       const cfg = readModelConfig(file);
       if (!cfg.ok) return cfg;

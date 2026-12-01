@@ -102,6 +102,7 @@ let generationReady = true;
 const mutationChecks = new WeakMap();
 let activeVoiceModels = null;
 let currentVoiceEngine = null;
+let awaitingManualVoice = false;
 let voiceControl = null;
 let brainControl = null;
 let imageGenerationControl = null;
@@ -195,23 +196,42 @@ function lifecycleFailure(res, error) {
   return true;
 }
 
+function getVoiceModels() {
+  return activeVoiceModels ??= createVoiceModels({
+    configFile: path.join(KERNEL_STATE_DIR, 'voice-models.json'),
+    providersFile: path.join(KERNEL_STATE_DIR, 'voice-providers.json'),
+  });
+}
+
 function getVoiceApi() {
   if (!voiceApi) {
     voiceApi = createVoiceApiRouter({
       readBody: req => readMutationBody(req, 1024 * 1024),
       beforeMutation: req => mutationChecks.get(req)?.(),
-      models: activeVoiceModels ??= createVoiceModels({
-        configFile: path.join(KERNEL_STATE_DIR, 'voice-models.json'),
-        providersFile: path.join(KERNEL_STATE_DIR, 'voice-providers.json'),
-      }),
+      models: getVoiceModels(),
+      async onModelReady(modelId, req) {
+        if (!awaitingManualVoice || !kernelRuntime?.started || !kernel) return;
+        const check = mutationChecks.get(req);
+        check();
+        const result = await getVoiceControl().attachReady(modelId, check);
+        if (!result) return;
+        check();
+        currentVoiceEngine = result.engine;
+        kernel.voice.configure({ enabled: true });
+        const previous = lastKernelConfig;
+        lastKernelConfig = { ...previous,
+          state: previous.memory.state === 'running' ? 'running' : previous.state,
+          voice: { ...previous.voice, mode: result.mode, state: 'running', error: null },
+        };
+        awaitingManualVoice = false;
+      },
     });
   }
   return voiceApi;
 }
 
 function getVoiceControl() {
-  getVoiceApi();
-  return voiceControl ??= createVoiceControl({ models: activeVoiceModels,
+  return voiceControl ??= createVoiceControl({ models: getVoiceModels(),
     fallback: Object.fromEntries(['local', 'cloud'].map((mode) => [mode, {
       endpoint: String(process.env[`SURFCORE_TTS_ENDPOINT_${mode.toUpperCase()}`] || process.env.SURFCORE_TTS_ENDPOINT || '').trim(),
       path: String(process.env.SURFCORE_TTS_PATH || '/tts'), apiKey: String(process.env.SURFCORE_TTS_KEY || ''),
@@ -219,7 +239,7 @@ function getVoiceControl() {
   });
 }
 
-function normalizeKernelConfig(raw = {}) {
+function normalizeKernelConfig(raw = {}, selectedVoice = null) {
   return {
     memory: {
       enabled: true,
@@ -227,23 +247,23 @@ function normalizeKernelConfig(raw = {}) {
     },
     voice: {
       enabled: true,
-      mode: String(raw?.voice?.mode || 'local') === 'cloud' ? 'cloud' : 'local',
+      mode: selectedVoice?.kind ?? (raw?.voice?.mode === 'cloud' ? 'cloud' : 'local'),
     },
   };
 }
 
-function readKernelConfig() {
+function readKernelConfig(selectedVoice = null) {
   try {
     const raw = JSON.parse(fs.readFileSync(KERNEL_CONFIG_FILE, 'utf8'));
-    return normalizeKernelConfig(raw);
+    return normalizeKernelConfig(raw, selectedVoice);
   } catch (error) {
     if (error.code !== 'ENOENT') throw Object.assign(new Error('内核启动配置损坏；请检查备份'), { code: 'kernel.config.corrupt' });
-    return normalizeKernelConfig(DEFAULT_KERNEL_CONFIG);
+    return normalizeKernelConfig(DEFAULT_KERNEL_CONFIG, selectedVoice);
   }
 }
 
-function writeKernelConfig(raw) {
-  const cfg = normalizeKernelConfig(raw);
+function writeKernelConfig(raw, selectedVoice = null) {
+  const cfg = normalizeKernelConfig(raw, selectedVoice);
   fs.mkdirSync(KERNEL_STATE_DIR, { recursive: true });
   const tmp = `${KERNEL_CONFIG_FILE}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, `${JSON.stringify(cfg, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
@@ -340,10 +360,12 @@ function startKernel(input, nexusUi, orbit, selectedModels) {
 
 async function doStartKernel(input, nexusUi, onStart, onMemorySettled) {
   const saved = readKernelConfig();
+  // A cached start dialog can carry the mode from before the voice-page selection.
+  const selectedVoice = getVoiceModels().selected();
   const cfg = normalizeKernelConfig({
     memory: { ...saved.memory, ...(input?.memory ?? {}) },
     voice: { ...saved.voice, ...(input?.voice ?? {}) },
-  });
+  }, selectedVoice);
   if (kernel && lastKernelConfig?.state === 'running' && kernelRuntime?.started
     && (!cfg.memory.enabled || input?.memory?.mode === undefined || kernel.memory.mode === cfg.memory.mode)
     && JSON.stringify(cfg) === JSON.stringify(normalizeKernelConfig(lastKernelConfig))) {
@@ -354,11 +376,13 @@ async function doStartKernel(input, nexusUi, onStart, onMemorySettled) {
     const selected = getMemoryControl().models.list(vector.modelSpace).models.find(model => model.modelSpace === vector.modelSpace);
     const memoryReady = !kernel.degraded && vector.enabled && selected && (selected.kind !== 'local' || selected.status === 'running');
     if (observed.ok && observed.runtime?.started && memoryReady && observed.memory.state === 'running' &&
-        observed.voice.state === 'running' && observed.voice.mode === cfg.voice.mode) {
+        observed.voice.state === 'running' && observed.voice.mode === cfg.voice.mode &&
+        (!selectedVoice || observed.voice.modelId === selectedVoice.modelId)) {
       await Promise.all([onStart(), onMemorySettled()]);
       return observed;
     }
   }
+  awaitingManualVoice = false;
   try {
     advanceKernelGeneration();
   } catch {
@@ -420,6 +444,7 @@ async function doStartKernel(input, nexusUi, onStart, onMemorySettled) {
     await onMemorySettled();
   }
   await Promise.all([onStart(), startVoice(), startMemory()]);
+  awaitingManualVoice = Boolean(kernel && kernelRuntime?.started && voice.enabled && lastKernelConfig.voice.state === 'failed');
   kernel?.voice.configure({enabled:voice.enabled && lastKernelConfig.voice.state === 'running'});
   const failed = [lastKernelConfig.memory,lastKernelConfig.voice].some(item=>item.state === 'failed');
   lastKernelConfig = {...lastKernelConfig,state:failed ? 'partial':'running'};
@@ -433,6 +458,7 @@ function stopKernel({ keepCatalog = true } = {}) {
 }
 
 async function doStopKernel(keepCatalog) {
+  awaitingManualVoice = false;
   if (lastKernelConfig) lastKernelConfig = { ...lastKernelConfig, state: 'stopping' };
   // 一部分关闭异常不能跳过后面的清理；失败实例保留，供用户检查后重试。
   const closePart = async (name, label, action) => {
@@ -856,7 +882,7 @@ export function mountSurfCore(ctx, { kernelJudges } = {}) {
   });
   api('/surfcore-api/kernel/status', 'GET', async (req, res) => {
     const status = await statusOf();
-    json(res, 200, { ...withStartBlock(status), config: readKernelConfig() });
+    json(res, 200, { ...withStartBlock(status), config: readKernelConfig(getVoiceModels().selected()) });
   });
 
   api('/surfcore-api/butler/check-update','POST',async(req,res)=>{
@@ -1151,7 +1177,7 @@ export function mountSurfCore(ctx, { kernelJudges } = {}) {
 
   api('/surfcore-api/kernel/config', 'POST', async (req, res) => {
     const body = await readMutationBody(req); mutationChecks.get(req)?.();
-    const config = writeKernelConfig(body?.config ?? body);
+    const config = writeKernelConfig(body?.config ?? body, getVoiceModels().selected());
     json(res, 200, { ok: true, config });
   });
 

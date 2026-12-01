@@ -83,14 +83,7 @@ export function createVoiceControl({ models, fallback = {}, probe = probeEndpoin
         const selection = models.select(chosen.modelId);
         if (!selection.ok) return failed(selection);
         selected = chosen.modelId;
-        activate(null);
-        const stamp = generation;
-        return { ok: true, modelId: selected, engine: { speak: async ({ text = '', voiceId = '', signal } = {}) => {
-          const current = await status();
-          if (stamp !== generation || !enabled) return failed({ code: 'voice.engine-stopped', error: '这次朗读的语音引擎已停止或重新启动', hint: '刷新内核状态后重试' });
-          if (current.state !== 'running') return { ok: false, error: current.error };
-          return models.synthesize({ modelId: current.modelId, text, voiceId, signal });
-        } } };
+        return bindSelected(chosen.modelId);
       }
       const config = fallback[mode];
       if (!config?.endpoint) return failed({ code: 'voice.engine-missing', error: '尚未配置所选类型的语音模型', hint: '在语音页导入或配置对应模型，再回来点启动；无需先手动启动模型' });
@@ -103,6 +96,27 @@ export function createVoiceControl({ models, fallback = {}, probe = probeEndpoin
         : Promise.resolve(failed({ code: 'voice.engine-stopped', error: '语音引擎已停止或重新启动' })) } };
     } catch { return failed({ code: 'voice.start-failed', error: '语音启动未完成', hint: '检查语音模型配置和目录后重试启动' }); }
   }
+  function bindSelected(modelId) {
+    selected = modelId;
+    activate(null);
+    const stamp = generation;
+    return { ok: true, modelId: selected, engine: { speak: async ({ text = '', voiceId = '', signal } = {}) => {
+      const current = await status();
+      if (stamp !== generation || !enabled) return failed({ code: 'voice.engine-stopped', error: '这次朗读的语音引擎已停止或重新启动', hint: '刷新内核状态后重试' });
+      if (current.state !== 'running') return { ok: false, error: current.error };
+      return models.synthesize({ modelId: current.modelId, text, voiceId, signal });
+    } } };
+  }
+  // Only adopt a model already running and still selected by the voice page.
+  // No load, selection change, or process start happens here.
+  async function attachReady(modelId, check) {
+    const stamp = generation;
+    const st = await models.status();
+    check();
+    const model = st.models?.find(item => item.modelId === modelId);
+    if (stamp !== generation || !st.ok || st.active !== modelId || !model?.available || models.selected()?.modelId !== modelId) return null;
+    return { ...bindSelected(modelId), mode: model.kind };
+  }
   function activate(mode) { enabled = true; fallbackMode = mode; generation++; }
-  return { start, close, status };
+  return { start, close, status, attachReady };
 }

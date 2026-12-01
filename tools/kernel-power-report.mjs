@@ -74,7 +74,9 @@ export function powerReport(raw, { media, pictures, orbit, nexusError, mediaErro
     const pending = state === 'queued' || state === 'starting';
     return { ...item, state, error: off || cold || pending || ready(item) ? null : mediaErrors[item.id] ?? item.error };
   });
-  const expression = [row('voice', '语音', voice?.state, voice?.error), ...parts.filter(item => item.id === 'image'),
+  const voiceRow = row('voice', '语音', voice?.state, voice?.error);
+  if (voiceRow.state === 'running' && voice?.modelId) voiceRow.detail = voice.label || voice.modelId;
+  const expression = [voiceRow, ...parts.filter(item => item.id === 'image'),
     { ...pictures, state: progress(pictures.state), detail: ready(pictures) ? pictures.detail : undefined }];
   const components = [
     row('brain', '大脑', progress(brain?.state), off || cold ? null : brainError),

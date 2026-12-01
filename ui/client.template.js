@@ -1401,7 +1401,9 @@ button:active>.sc-module-fold-label{transform:translateY(1px)}
       const actionController = useRef(null);
       useEffect(() => () => actionController.current?.abort(), []);
       // Read one snapshot at a time while the visible window is following a startup.
-      const following = busy === 'start' || (!busy && status?.state === 'starting');
+      const startingPoll = busy === 'start' || (!busy && status?.state === 'starting');
+      const following = startingPoll || (!busy && open && ['partial', 'running'].includes(status?.state));
+      const pollDelay = startingPoll ? 900 : 3000;
       useEffect(() => {
         if (!following) return;
         let done=false, timer, active;
@@ -1423,12 +1425,12 @@ button:active>.sc-module-fold-label{transform:translateY(1px)}
               setNotice({ok:false,text:actionRef.current ? '进度暂时未知，正在等待启动结果。' : '进度暂时未知，请刷新状态。'});
             }
           }
-          finally {clearTimeout(limit);if (!done && active===ctrl && !document.hidden) timer=setTimeout(follow,900);}
+          finally {clearTimeout(limit);if (!done && active===ctrl && !document.hidden) timer=setTimeout(follow,pollDelay);}
         };
         const visibility=()=>{clearTimeout(timer);active?.abort();active=null;if(!document.hidden)follow();};
         timer=setTimeout(follow,350);document.addEventListener('visibilitychange',visibility);
         return ()=>{done=true;clearTimeout(timer);active?.abort();document.removeEventListener('visibilitychange',visibility);};
-      },[following]);
+      },[following,pollDelay]);
       const start = async (next) => {
         if (!next || actionRef.current || !mounted.current) return false;
         invalidateRead(); setLoading(false); actionRef.current=true;
