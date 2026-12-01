@@ -8,9 +8,9 @@
  *   · 只存"引用 + 语义"（情绪/标签/备注），不复制图片
  *   · 选表情是"关于她的判断"，发送走现有 `send_media`
  */
-import { normalizeEmotion, emotionOf, emotionScore, NEUTRAL } from './semantics.js';
+import { normalizeEmotion, emotionOf, emotionScore, NEUTRAL, EMOTION_LABELS } from './semantics.js';
 
-export const STICKER_EMOTIONS = Object.freeze(['开心', '搞笑', '得意', '嘲讽', '卖萌', '委屈', '无语', '摆烂', '安慰', '赞同', '惊讶', '告别']);
+export const STICKER_EMOTIONS = Object.freeze([...EMOTION_LABELS]);
 
 /** 可编辑的收藏说明；不允许借编辑改原件、来源、生成凭据或使用次数。 */
 export function picturePatch(input) {
