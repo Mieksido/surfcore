@@ -13,8 +13,8 @@
 import { DEFAULT_SUMMARY, mergeSummary, renderSummaryBlock } from './summary.js';
 
 export const DEFAULT_WINDOW = Object.freeze({
-  maxTurns: 8,
-  maxChars: 600,
+  maxTurns: 12,
+  maxChars: 1200,
   maxPending: DEFAULT_SUMMARY.maxPending,
 });
 
@@ -70,23 +70,29 @@ export function createConversationWindow({ maxTurns, maxChars, maxPending, now =
     render(channel, { maxChars } = {}) {
       const key = String(channel ?? '');
       const cap = Number(maxChars) > 0 ? Number(maxChars) : cfg.maxChars;
-      let summary = String(summaries.get(key) ?? '').trim();
-      if (summary) {
-        summary = renderSummaryBlock(summary);
-        if (summary.length > cap) summary = summary.slice(0, cap);
-      }
       const list = [...(pending.get(key) ?? []), ...(buckets.get(key) ?? [])];
-      const budget = Math.max(0, cap - (summary ? summary.length + 1 : 0));
+      // 先排"刚才"：最近的轮次优先级高于摘要。
+      // 她记不住上一句，比记不住更早的摘要严重得多——摘要是背景，最近几轮才是对话。
       const lines = [];
       let used = 0;
-      // 从最新往回取，凑够字数再翻回来（保证"最近的"一定在）
       for (let i = list.length - 1; i >= 0; i--) {
         const t = list[i];
         const who = t.role === 'her' ? '她' : (t.actor ? String(t.actor) : '对方');
         const line = `- ${who}：${t.text}`;
-        if (used + line.length > budget) break;
+        if (used + line.length > cap) {
+          // 预算再紧也要留下最新这一轮（截断也要留），否则等于当场失忆
+          if (!lines.length) { lines.unshift(line.slice(0, cap)); used = cap; }
+          break;
+        }
         lines.unshift(line);
         used += line.length + 1;
+      }
+      // 摘要吃剩下的预算，且最多占一半：它只补"更早"的背景，不能反过来挤掉刚才
+      let summary = String(summaries.get(key) ?? '').trim();
+      if (summary) {
+        const room = Math.max(0, Math.min(cap - used - 1, Math.floor(cap / 2)));
+        const block = renderSummaryBlock(summary);
+        summary = room >= 80 ? (block.length > room ? block.slice(0, room) : block) : '';
       }
       return [summary, lines.join('\n')].filter(Boolean).join('\n');
     },

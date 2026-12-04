@@ -27,6 +27,33 @@ function bigrams(text) {
 }
 
 /**
+ * 两条记录是不是同一条。
+ * 只看对象引用不够：ingest() 返回的是刚构造的对象，而 visibleVector() 从存储里取回的是
+ * 另一批对象（vectorStore.put 又包了一层），`r !== exclude` 会静默失效。
+ * 普通对话走 ingest()，根本没有 admissionId；所以三层判定：
+ *   ① 同一对象 → 是
+ *   ② 有 admissionId 且相同 → 是（日记导入/持久收录）
+ *   ③ 来源+时间+发言人+文本全同 → 是（普通对话）
+ */
+function sameRecord(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const id = a.admissionId;
+  if (typeof id === 'string' && id.length > 0) return id === b.admissionId;
+  const af = a.from ?? {}, bf = b.from ?? {};
+  return Number(af.at) === Number(bf.at) && Number(af.at) > 0
+    && String(af.channel ?? '') === String(bf.channel ?? '')
+    && String(af.actor ?? '') === String(bf.actor ?? '')
+    && String(a.text ?? '') === String(b.text ?? '');
+}
+
+/** 从候选里排掉指定的那一条（当前这句话自己） */
+function withoutSelf(list, exclude) {
+  if (!exclude) return list;
+  return list.filter((r) => !sameRecord(r, exclude));
+}
+
+/**
  * @param {object} options
  *   { mode, now, fullCardStore（可选：全量卡落盘到 jsonl）, readerOverride? }
  */
@@ -225,10 +252,14 @@ export function createMemoryKernel({ mode = 'vector', now = () => Date.now(), fu
 
     /**
      * 读取：只在她**做出行为前**调用（决策 A）。
+     * query.exclude：当前这条消息自己，必须排除——否则自己跟自己 sim 恒为 1，白占名额。
      * @returns {{text:string, refs:object[], mode:string}}
      */
     read(viewer = {}, query = {}) {
-      const out = vectorStore.read(viewer, query, visibleVector(viewer).filter(row => !row.silent));
+      // 把 ingest() 返回的对象解到它真正落进向量的那份 entry，再按同一性排除
+      const self = query.exclude ? (indexedRecord.get(query.exclude) ?? query.exclude) : null;
+      const pool = withoutSelf(visibleVector(viewer).filter(row => !row.silent), self);
+      const out = vectorStore.read(viewer, query, pool);
 
       return {
         text: String(out?.text ?? ''),
@@ -279,7 +310,8 @@ export function createMemoryKernel({ mode = 'vector', now = () => Date.now(), fu
     review({ text = '', viewer = {}, exclude = null, max = 5 } = {}) {
       const probe = bigrams(text);
       if (!probe.size) return 0;
-      const pool = visibleNarrative(viewer).filter((r) => r !== exclude);
+      const self = exclude ? (indexedRecord.get(exclude) ?? exclude) : null;
+      const pool = withoutSelf(visibleNarrative(viewer), self);
       const scored = pool
         .map((r) => ({ r, hit: [...bigrams(r.text)].filter((g) => probe.has(g)).length }))
         .filter((x) => x.hit > 0)
@@ -528,7 +560,8 @@ export function createMemoryKernel({ mode = 'vector', now = () => Date.now(), fu
      * @returns {Array<{record:object, score:number, via:string}>}
      */
     recall({ text = '', tags = [], viewer = {}, exclude = null, max = 3 } = {}) {
-      return relatedTo({ text, tags }, visibleVector(viewer).filter(row => !row.silent), { exclude: indexedRecord.get(exclude) ?? exclude, max });
+      const self = exclude ? (indexedRecord.get(exclude) ?? exclude) : null;
+      return relatedTo({ text, tags }, withoutSelf(visibleVector(viewer).filter(row => !row.silent), self), { exclude: self, max });
     },
 
     /** 主题簇（按标签聚；给"她最近老想起这件事"用） */

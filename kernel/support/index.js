@@ -97,6 +97,14 @@ export function createIdentity({ persona = {}, admin = null, adminName = '管理
       if (audience === 'private' && self.tone) parts.push(self.tone);
       return parts.filter(Boolean);
     },
+    /** 人格卡换卡：只换提示词文本，不动记忆、授权和主人 */
+    setCore(text) {
+      self.core = String(text ?? '');
+      return self.core.length;
+    },
+    /** 换卡时名字也要跟着换，否则自我卡会退回默认的"她" */
+    setName(name) { self.name = String(name ?? ''); return self.name; },
+    hasCore() { return Boolean(self.core); },
     isOwner(id) { return Boolean(owner) && String(id) === owner; },
     setOwner(id) { return owner; },   // 只读快照，改主人要走配置（不在内核里改）
     /** 称呼：主人有专门称呼，其他人各记各的 */

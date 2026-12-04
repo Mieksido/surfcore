@@ -13,6 +13,7 @@ import { createMemoryAdmission, validMemoryReceipts } from './memory/admission.j
  * 铁律：本文件不认识任何渠道（法则 11）；不联网、不做 IO（store 是注入的）。
  */
 import { createMemoryKernel } from './memory/index.js';
+import { openVectorDb } from './memory/vector/sqlite-store.js';
 import { createMediaStore } from './memory/media.js';
 import { createPurpose } from './purpose/index.js';
 import { decideWake, isSpamCommand, tierOf, fishDensity } from './attention/index.js';
@@ -51,6 +52,11 @@ export const STATE_VERSION = 1;
 // Channel IDs are platform-local. Legacy unqualified histories stay in the archive.
 const roomKey = from => JSON.stringify(['room/v2', from?.adapter, from?.kind, from?.channel]);
 
+// 可以重试的临时故障（与 expression/fallback.js 的 TRANSIENT 保持一致）
+const TRANSIENT_CODES = new Set(['model.timeout', 'model.network', 'model.empty']);
+// 首次尝试在此时间内失败才值得重试（毫秒）
+const RETRY_WINDOW_MS = 15000;
+
 /**
  * @param {object} opts
  *   { mode, mediaDir, purposeConfig, budgetLimits, persona, admin, adminName,
@@ -68,6 +74,9 @@ export function createKernel(opts = {}) {
   const store = opts.store ?? (opts.stateDir ? createStore({ dir: opts.stateDir, now,
     filesFor: value => media.backupFiles(value.mediaCatalog),
   }) : null);
+  // 向量线独立落盘（SQLite）。打开失败时 vectorDb 为 null，退回旧的 JSON 内嵌方式。
+  const vectorDb = store?.dir ? openVectorDb({ dir: store.dir }) : null;
+  let vectorDbPendingFrom = null;   // 上次成功写入的条数，用于增量
 
   const memoryListeners = new Set();
   function announceMemory(record) {
@@ -286,6 +295,7 @@ export function createKernel(opts = {}) {
     const block = memory.read(viewer, {
       maxChars: viewer.maxMemoryChars ?? 1200,
       text,
+      exclude: record,   // 当前这句话自己不能召回自己（sim 恒为 1，白占名额）
       ...(Array.isArray(ingestCtx.vector) ? { vector: ingestCtx.vector } : {}),
     });
     // 复习：按关键词命中**旧记录**（最多 5 条），刚进来的这条不算
@@ -472,36 +482,56 @@ export function createKernel(opts = {}) {
       if (signal?.aborted) return { ...base, wake: false, reason: 'senses.conversation.cancelled', intents: [], errors: [cancelledConversation().error] };
       // 大脑只接收核对后的感官文字，不再走原图直送或工具取图的隐式上传。
 
-      const out = await expression.respond({
+      const turnNo = ++usageTurn;
+      const askBrain = () => expression.respond({
         event, viewer, memoryBlock: base.memoryBlock, history, glossary, selfBrief,
         mediaBrief: [mediaBriefOf({ media: base.record?.media ?? [] }), senseBrief].filter(Boolean).join('\n\n'),
         signal,
         replyOnly,
         brainRole: request.senseJobIds?.length ? 'senses' : 'expression',
         expectedSelection,
-        turn: ++usageTurn,
+        turn: turnNo,
       });
 
       // 记账：按已发生的用量记（之前一次都没调过，额度永远 0）
-      if (out.usage?.tokens) {
+      const bookUsage = (out) => {
+        if (!out?.usage?.tokens) return;
         const spent = budget.commit('model', out.usage.tokens);
         const left = budget.canSpend('total', 0);
         if (!left.ok) audit.record({ kind: 'budget.exceeded', scope: left.scope, spent: left.spent, limit: left.limit });
         if (out.usage.trimmed && (out.usage.trimmed.memory || out.usage.trimmed.user)) {
           audit.record({ kind: 'context.trimmed', tokens: spent.spent, trimmed: out.usage.trimmed });
         }
+      };
+
+      const attemptStart = Date.now();
+      let out = await askBrain();
+      bookUsage(out);
+      // 临时故障先重试一次：只重试"快速失败"（网络抖动/空回复），
+      // 已经耗满超时的不再重试——否则用户要等两分钟，比直接说一句更糟。
+      if (out?.modelError && TRANSIENT_CODES.has(out.modelError.code) && !signal?.aborted
+        && (Date.now() - attemptStart) < RETRY_WINDOW_MS) {
+        audit.record({ kind: 'model.retry', code: out.modelError.code });
+        const retry = await askBrain();
+        bookUsage(retry);
+        if (retry && !retry.modelError) out = retry;
       }
 
       if (signal?.aborted) return { ...base, wake: false, reason: 'senses.conversation.cancelled', intents: [], errors: [cancelledConversation().error] };
-      if (replyOnly && out.errors?.length) return { ...base, wake: false, reason: out.errors[0].code, intents: [], errors: out.errors };
       if (replyOnly) base.replyModel = typeof out.model === 'string' ? out.model : null;
       // 模型失败：临时故障说一句人话，永久故障不说话（都不假装成功）
       if (out.modelError) {
         const fb = fallbackFor(out.modelError, opts.fallback ?? {});
-        out.intents = fb.kind === 'say'
-          ? [{ kind: 'say', text: fb.text, fallback: true }]
-          : [{ kind: 'stay_silent', reason: fb.reason }];
+        if (fb.kind === 'say') {
+          out.intents = [{ kind: 'say', text: fb.text, fallback: true }];
+        } else if (replyOnly) {
+          return { ...base, wake: false, reason: out.modelError.code, intents: [], errors: out.errors ?? [out.modelError] };
+        } else {
+          out.intents = [{ kind: 'stay_silent', reason: fb.reason }];
+        }
         audit.record({ kind: 'model.fallback', code: out.modelError.code, reason: fb.reason });
+      } else if (replyOnly && out.errors?.length) {
+        return { ...base, wake: false, reason: out.errors[0].code, intents: [], errors: out.errors };
       }
 
       // 先留文本，等待所有异步输出准备完成；取消的迟到回答不冒充已说过。
@@ -711,8 +741,9 @@ export function createKernel(opts = {}) {
         memoryReceipts,
         mediaCatalog: media.snapshot(),
         memoryDecay: memory.decayState(),
-        // 向量线自己的一份（含已从衰减卡消失的旧记录）；不存的话重启就退化成投影
-        vector: memory.vector ? memory.vector() : [],
+        // 向量线已搬到 vectors.db（见 memory/vector/sqlite-store.js）。
+        // 只有 SQLite 不可用时才退回把向量塞进 JSON —— 那会随记忆增长撑爆堆。
+        vector: vectorDb ? undefined : (memory.vector ? memory.vector() : []),
         vectorConfig: memory.vectorConfig(),
         purpose: purpose.state,
         budget: { limits: budget.limits(), spent: budget.snapshot() },
@@ -730,7 +761,31 @@ export function createKernel(opts = {}) {
       const name = writeGuard ? 'kernel-state.recovered' : 'kernel-state';
       if (writeGuard) audit.record({ kind: 'kernel.save-detoured', reason: writeGuard, name });
       const result = store.writeJson(name, payload, { backupLabel, incremental });
-      if (!writeGuard && result && result.ok !== false) admission.observe(payload);
+      if (!writeGuard && result && result.ok !== false) {
+        admission.observe(payload);
+        // 主状态写成功后，再把向量落到 SQLite；顺序保证不会出现"向量新、状态旧"。
+        if (vectorDb && memory.vector) {
+          try {
+            const rows = memory.vector();
+            const from = Number.isInteger(vectorDbPendingFrom) ? vectorDbPendingFrom : 0;
+            // 防护：绝不因为"我内存里没有"就删掉库里已有的条目。
+            // 以前这里直接把 from 当删除边界，外部导入（稀疏索引）会被整批抹掉。
+            const inDb = vectorDb.count();
+            const willDelete = inDb - Math.min(from, rows.length);
+            if (inDb > rows.length && willDelete > Math.max(64, Math.floor(inDb * 0.05))) {
+              audit.record({ kind: 'vector.db.save-skipped', inDb, rows: rows.length, wouldDelete: willDelete });
+            } else {
+              const savedVectors = from === 0
+                ? vectorDb.replaceAll(rows)
+                : vectorDb.upsertFrom(rows, Math.max(0, Math.min(from, rows.length)));
+              if (savedVectors?.ok) vectorDbPendingFrom = rows.length;
+              else audit.record({ kind: 'vector.db.save-failed', rows: rows.length });
+            }
+          } catch (error) {
+            audit.record({ kind: 'vector.db.save-failed', message: String(error?.message ?? error) });
+          }
+        }
+      }
       return result;
   }
 
@@ -773,8 +828,26 @@ export function createKernel(opts = {}) {
       }
     }
     if (Array.isArray(r.value.records)) memory.restore(r.value.records, r.value.memoryDecay);
-    // 向量线单独恢复（含已从衰减卡消失的旧记录）；没存过就保持空
-    if (Array.isArray(r.value.vector) && r.value.vector.length) memory.restoreVector(r.value.vector);
+    // 向量线：优先从 vectors.db 读（含已从衰减卡消失的旧记录）。
+    // 旧版本把向量塞在 r.value.vector 里，首次启动时一次性迁移过来。
+    if (vectorDb) {
+      const fromDb = vectorDb.loadAll();
+      if (fromDb.length) {
+        memory.restoreVector(fromDb);
+        vectorDbPendingFrom = fromDb.length;
+      } else if (vectorDb.needsMigration(r.value.vector)) {
+        memory.restoreVector(r.value.vector);
+        const imported = vectorDb.replaceAll(r.value.vector);
+        if (imported?.ok) {
+          vectorDb.markMigrated(`from-json:${r.value.vector.length}`);
+          vectorDbPendingFrom = r.value.vector.length;
+          audit.record({ kind: 'vector.db.migrated', rows: r.value.vector.length });
+        }
+      }
+    } else if (Array.isArray(r.value.vector) && r.value.vector.length) {
+      // SQLite 不可用：维持旧行为
+      memory.restoreVector(r.value.vector);
+    }
     if (r.value.purpose) purpose.restore(r.value.purpose);
     if (r.value.budget?.spent) budget.restore(r.value.budget.spent);
     if (r.value.ledger) {
