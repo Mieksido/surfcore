@@ -13,6 +13,17 @@
  */
 import { cosineSimilarity } from './embed.js';
 
+/**
+ * 相关性下限：有查询词/查询向量时，低于它的记录不进提示词。
+ *
+ * 为什么要有：余弦相似度几乎不会为负，旧写法只用 `sim <= 0` 兜底，等于没有门槛。
+ * 实测（qwen3-embedding-4b，5 条无关记忆）：「今天天气怎么样」把全部 5 条都注入了，
+ * 分数 0.395 / 0.383 / 0.257 / 0.222 / 0.218；设 0.45 后归零，
+ * 而「时区规则怎么定」这类真问题仍稳定命中 0.53~0.72，不会误伤。
+ * 传 minScore:0 表示主动关闭门槛（回到旧的“最近记录”行为）。
+ */
+export const DEFAULT_MIN_SCORE = 0.45;
+
 const SPACE_RE = /^[a-z0-9][a-z0-9._:@/-]{0,79}$/i;
 const normSpace = (s) => {
   const v = String(s ?? '').trim();
@@ -236,9 +247,12 @@ export function createVectorReader({ now = () => Date.now(), modelSpace = 'defau
     build({ records = [], query = {} } = {}) {
       const maxChars = Number(query.maxChars) > 0 ? Number(query.maxChars) : 1200;
       const topK = Number(query.topK) > 0 ? Number(query.topK) : 0;
-      const minScore = Number.isFinite(Number(query.minScore)) ? Number(query.minScore) : null;
+      // 只有显式传了数字才用传入值；没传就吃默认下限。
+      const minScore = Number.isFinite(Number(query.minScore)) ? Number(query.minScore) : DEFAULT_MIN_SCORE;
       const probe = String(query.text ?? '');
       const probeVector = Array.isArray(query.vector) ? query.vector : null;
+      // 没有查询时 sim 恒为 0，那是“最近记录”模式，不能被门槛清空。
+      const hasQuery = Boolean(probe || probeVector);
 
       const scored = records.map((r) => {
         // 只有尚未迁入多模型格式的旧记录才允许读取 default 镜像。
@@ -257,8 +271,8 @@ export function createVectorReader({ now = () => Date.now(), modelSpace = 'defau
       for (const { r, sim } of scored) {
         if (topK && lines.length >= topK) break;
         // 有查询时，零相似不注入：向量模式不能因为“新”就把无关旧事塞进提示词。
-        if ((probe || probeVector) && sim <= 0) continue;
-        if (minScore !== null && sim < minScore) continue;
+        if (hasQuery && sim <= 0) continue;
+        if (hasQuery && sim < minScore) continue;
         let body = r.text;
         if (r.media?.length) body += `（另有 ${r.media.length} 份媒体）`;
         const line = `- ${body}`;

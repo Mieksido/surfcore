@@ -15,7 +15,7 @@ export const DEFAULT_SUMMARY = Object.freeze({
   enabled: true,
   minTurns: 4,        // 至少攒够几轮才值得调一次模型
   minChars: 400,      // 或者攒够多少字
-  maxChars: 600,      // 摘要本身的长度上限
+  maxChars: 300,      // 摘要本身的长度上限（必须明显小于对话窗口，否则会把最近几轮挤掉）
   maxPending: 80,     // 等摘要的旧轮次上限（防无限涨）
 });
 
@@ -77,13 +77,19 @@ export function normalizeSummary(text, { maxChars = DEFAULT_SUMMARY.maxChars } =
 
 /** 合并旧摘要与新摘要（模型没合并时兜底；保留旧事实在前的顺序） */
 export function mergeSummary(previous = '', addition = '', { maxChars = DEFAULT_SUMMARY.maxChars } = {}) {
+  const cap = Math.max(80, Number(maxChars) || DEFAULT_SUMMARY.maxChars);
   const old = String(previous ?? '').trim();
   const add = String(addition ?? '').trim();
-  if (!old) return add.slice(0, Math.max(80, Number(maxChars) || DEFAULT_SUMMARY.maxChars));
-  if (!add) return old.slice(0, Math.max(80, Number(maxChars) || DEFAULT_SUMMARY.maxChars));
-  if (old.includes(add)) return old.slice(0, Math.max(80, Number(maxChars) || DEFAULT_SUMMARY.maxChars));
-  const cap = Math.max(80, Number(maxChars) || DEFAULT_SUMMARY.maxChars);
-  return `${old}\n${add}`.slice(0, cap);
+  if (!old) return add.slice(0, cap);
+  if (!add) return old.slice(0, cap);
+  // 提示词要求模型"合并旧摘要，不要丢掉旧事实"，它通常把旧内容一起写回来。
+  // 这时 add 本身就是一份完整摘要，再拼一次会让同一段话在摘要里重复两三遍，
+  // 把有限的字数全花在重复上——所以直接用它。
+  if (add.includes(old) || add.length >= old.length * 0.6) return add.slice(0, cap);
+  if (old.includes(add)) return old.slice(0, cap);
+  // 真正的"只加了新事实"：给新增留足位置，只裁旧摘要的尾巴，别把新内容裁掉
+  const room = Math.max(40, cap - add.length);
+  return `${old.slice(0, room)}\n${add}`.slice(0, cap);
 }
 
 /** 给提示词用的摘要块（没摘要就空串） */

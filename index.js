@@ -67,9 +67,13 @@ import { createExtensionManagement } from './tools/extension-management.mjs';
 import {openFlowLibrary, flowLabels} from './kernel/information-flows/library.js';
 import { createExtensionAssemblyResolver } from './tools/extension-assembly.mjs';
 import { createReflexModManagement } from './tools/reflex-mod-management.mjs';
+import { createPetLauncher } from './kernel/pet-launcher.js';
 
 export const name = 'surfcore';
 export const inject = ['webServer'];
+/* 人格卡读取器：mountSurfCore 里接上真实实现，startMemory 里消费。
+   必须放模块级——两者不在同一个函数作用域内。 */
+let readPersonaForKernel = () => ({});
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const localAppData = process.platform === 'win32'
@@ -80,6 +84,21 @@ const PACKS_DIR = process.env.SURFCORE_PACKS_DIR ? path.resolve(process.env.SURF
 const KERNEL_STATE_DIR = process.env.SURFCORE_STATE_DIR ? path.resolve(process.env.SURFCORE_STATE_DIR) : path.join(userData, 'state', 'persona-core');
 const informationFlows = openFlowLibrary(path.join(KERNEL_STATE_DIR, 'information-flows'));
 const KERNEL_CONFIG_FILE = path.join(KERNEL_STATE_DIR, 'kernel-start.json');
+
+// ── 桌宠启动器路径 ──────────────────────────────────────────────────────────
+// 优先级：环境变量 > state/pet-config.json > （空，接口里明确报"未配置"）
+const PET_CONFIG_FILE = path.join(KERNEL_STATE_DIR, 'pet-config.json');
+function readPetConfig() {
+  let fromFile = {};
+  try { fromFile = JSON.parse(fs.readFileSync(PET_CONFIG_FILE, 'utf8')) ?? {}; }
+  catch { fromFile = {}; }
+  const pick = (key) => process.env[key] || (typeof fromFile?.[key] === 'string' ? fromFile[key] : '');
+  return {
+    appDir: pick('SURFCORE_PET_APP'),
+    bridgeScript: pick('SURFCORE_PET_BRIDGE'),
+    electronExe: pick('SURFCORE_PET_ELECTRON'),
+  };
+}
 
 const DEFAULT_KERNEL_CONFIG = Object.freeze({
   memory: { enabled: true, mode: 'vector' },
@@ -417,12 +436,24 @@ async function doStartKernel(input, nexusUi, onStart, onMemorySettled) {
       if (!kernel) {
         kernel = await installedKernels.create({
           stateDir: KERNEL_STATE_DIR, mode: memory.mode, voice: { enabled: false },
+          // 人格卡必须进表达层：identity.personaLayers() 取的是 persona.core，
+          // 不传就只有 nexus 行为环里能看到卡，她说话时看不到（2026-12-04 修）。
+          persona: readPersonaForKernel(),
           voiceEngine: { speak: (args) => currentVoiceEngine ? currentVoiceEngine.speak(args) : Promise.resolve({ ok: false, error: { code: 'voice.engine-missing', message: '语音引擎未就绪', hint: '配置语音模型后重试启动', retryable: true } }) },
           embedder: { embed: (texts, options) => memoryModels.embed(texts, options) },
           model: getBrainControl().model,
           senses: { conversation: request => getSensesControl().conversation(request) },
         },createKernel);
         kernel.load();
+      }
+      // 兜底：内核可能在 apply() 里就被创建（那时人格卡读取器还是占位），
+      // 所以每次启动内核都补写一次，保证表达层拿到的永远是当前卡。
+      try {
+        const card = readPersonaForKernel();
+        if (card.core) kernel.identity?.setCore?.(card.core);
+        if (card.name !== undefined) kernel.identity?.setName?.(card.name);
+      } catch (error) {
+        ctx.logger?.warn?.('surfcore: 人格卡写入表达层失败：' + (error?.message ?? error));
       }
       if (kernel.memory.mode !== 'vector') kernel.setMemoryMode('vector');
       const prepared = await getMemoryControl().start({ enabled: memory.enabled });
@@ -616,6 +647,19 @@ export function mountSurfCore(ctx, { kernelJudges } = {}) {
   const externalNexusBinding = () => typeof ctx.get === 'function' ? ctx.get('nexusBinding') : ctx.nexusBinding;
   const readNexusBinding = () => externalNexusBinding() ?? desktopGrant.binding;
   const personaCards=openPersonaCards(path.join(KERNEL_STATE_DIR,'nexus','personas'));
+  readPersonaForKernel = () => {
+    try {
+      const card = personaCards.read();
+      if (!card?.text) return {};
+      // 名字从卡正文里取（"你是若叶睦。"）。取不到就留空——留空比回退成默认的
+      // "她"更安全：self-card 会生成「我叫：她」，和卡里的名字直接打架。
+      const matched = /^[ \t]*你是[「"'（(]?([^。，,\n「」"'…]{1,16})[」"'）)]?[。，,]/mu.exec(card.text);
+      return { core: card.text, name: matched ? matched[1].trim() : '' };
+    } catch (error) {
+      ctx.logger?.warn?.('surfcore: 人格卡读取失败，本次按空人格启动：' + (error?.message ?? error));
+      return {};
+    }
+  };
   // Preflight reads only the owner's card. It neither binds a session nor starts a runtime.
   function offlineCardOptions() {
     const external = externalNexusBinding();
@@ -767,7 +811,7 @@ export function mountSurfCore(ctx, { kernelJudges } = {}) {
         const expected = Array.isArray(method) ? (method.includes(req.method) ? req.method : method.join(' 或 ')) : method;
         if (!allowed(req, res, expected, contentType)) return;
         try {
-          if (req.method !== 'GET' && !['/surfcore-api/kernel/start', '/surfcore-api/kernel/stop'].includes(pathname)) mutationChecks.set(req, checkMutation());
+          if (req.method !== 'GET' && !['/surfcore-api/kernel/start', '/surfcore-api/kernel/stop', '/surfcore-api/chat'].includes(pathname)) mutationChecks.set(req, checkMutation());
           await handler(req, res);
         } catch (error) {
           if (lifecycleFailure(res, error)) return;
@@ -820,6 +864,14 @@ export function mountSurfCore(ctx, { kernelJudges } = {}) {
     current:()=>nexusUi?.readPersonaBinding?.(kernel),
     offlineOptions:offlineCardOptions, changed:async ()=>{
       personaReader.close();
+      // 换卡要立刻进表达层，否则新卡只对行为环生效，她说话还是旧人格。
+      try {
+        const next = readPersonaForKernel();
+        if (kernel?.identity?.setCore) kernel.identity.setCore(next.core ?? '');
+        if (kernel?.identity?.setName) kernel.identity.setName(next.name ?? '');
+      } catch (error) {
+        ctx.logger?.warn?.('surfcore: 换卡后写入表达层失败，需重启内核：' + (error?.message ?? error));
+      }
       if (nexusUi?.readPersonaBinding?.(kernel)) await nexusUi.refreshBinding();
     }});
   const customCardIssue={ok:false,error:{code:'nexus.card.unsupported',message:'当前宿主自行管理人格卡。',hint:'请在该宿主的人格设置中操作。',retryable:false}};
@@ -1090,6 +1142,82 @@ export function mountSurfCore(ctx, { kernelJudges } = {}) {
     } finally { res.removeListener?.('close', closed); }
   });
 
+  // ── 桌宠启动（0.8.11 没有桌宠页，这里补一个最小启动器）──────────────────
+  // 端口从请求的 Host 头推断：浏览器打过来时带的就是真实 DSH 端口。
+  function petLauncherFor(req) {
+    let dshPort = 0;
+    try {
+      const host = String(req?.headers?.host ?? '');
+      const parsed = new URL(`http://${host}`);
+      dshPort = Number(parsed.port) || 80;
+    } catch { /* Host 头异常时留 0，由启动器报"拿不到端口" */ }
+    const petConfig = readPetConfig();
+    return createPetLauncher({
+      stateDir: KERNEL_STATE_DIR,
+      dshPort,
+      appDir: petConfig.appDir,
+      bridgeScript: petConfig.bridgeScript,
+      electronExe: petConfig.electronExe,
+      nodeExe: process.env.DSH_NODE_EXECUTABLE || process.execPath,
+    });
+  }
+
+  api('/surfcore-api/pet/status', 'GET', async (req, res) => {
+    try { json(res, 200, await petLauncherFor(req).status()); }
+    catch (error) { json(res, 500, { ok: false, error: { code: error?.code || 'pet.status', message: String(error?.message ?? error) } }); }
+  });
+
+  api('/surfcore-api/pet/launch', 'POST', async (req, res) => {
+    await readMutationBody(req, 8 * 1024);
+    try {
+      const out = await petLauncherFor(req).launch();
+      json(res, out.ok ? 200 : 503, out);
+    } catch (error) {
+      json(res, 500, { ok: false, error: { code: error?.code || 'pet.launch', message: String(error?.message ?? error), hint: '检查桌宠目录、桥接脚本和 electron.exe 路径' } });
+    }
+  });
+
+  api('/surfcore-api/pet/stop', 'POST', async (req, res) => {
+    await readMutationBody(req, 8 * 1024);
+    try { json(res, 200, petLauncherFor(req).stop()); }
+    catch (error) { json(res, 500, { ok: false, error: { code: error?.code || 'pet.stop', message: String(error?.message ?? error) } }); }
+  });
+
+  // ── 外部桥接对话入口（桌宠 / 自定义渠道）────────────────────────────────
+  // 走内核完整管线：嵌入 → 记忆召回 → 人格表达 → 用量记账。
+  // 只接受回环来源；与 kernel/start|stop 同列，不要求页面防伪令牌。
+  api('/surfcore-api/chat', 'POST', async (req, res) => {
+    const body = await readMutationBody(req, 64 * 1024);
+    const started = getStartedMemoryKernel();
+    if (!started) return json(res, 503, { ok: false, error: { code: 'kernel.stopped', message: '内核未就绪', hint: '先在内核页启动内核，并等待记忆就绪', retryable: true } });
+    const text = String(body?.text ?? '').trim();
+    if (!text) return json(res, 400, { ok: false, error: { code: 'chat.empty', message: '要说的内容是空的', hint: '传入非空 text', retryable: false } });
+    if (text.length > 8000) return json(res, 400, { ok: false, error: { code: 'chat.too-long', message: '单条内容超过 8000 字', hint: '拆成多条再发', retryable: false } });
+    const adapter = String(body?.adapter ?? 'pet').trim().slice(0, 40) || 'pet';
+    const channel = String(body?.channel ?? adapter).trim().slice(0, 40) || adapter;
+    const at = Number(body?.at) || Date.now();
+    let out;
+    try {
+      out = await started.respond(
+        { text, from: { adapter, channel, kind: 'private', actor: 'owner', at } },
+        { adapter, channelId: channel, kind: 'private', isOwner: true },
+        { replyOnly: true });
+    } catch (error) {
+      return json(res, 500, { ok: false, error: { code: error?.code || 'chat.failed', message: '对话未完成', hint: '检查内核与模型状态后重试', retryable: true } });
+    }
+    const intents = Array.isArray(out?.intents) ? out.intents : [];
+    const said = intents.find(item => item?.kind === 'say');
+    json(res, 200, {
+      ok: true,
+      wake: Boolean(out?.wake),
+      reason: out?.reason ?? null,
+      text: String(said?.text ?? ''),
+      voice: said?.voice === true,
+      intents: intents.map(item => item?.kind).filter(Boolean),
+      errors: (Array.isArray(out?.errors) ? out.errors : []).map(item => ({ code: item?.code ?? null, message: item?.message ?? null })),
+    });
+  });
+
   const imageResult = (res, out) => json(res, out.ok ? 200 : /busy|conflict|changed/.test(out.error?.code) ? 409
     : /stopped|corrupt|save.failed/.test(out.error?.code) ? 503 : 400, out);
   const modelZipPicker = modelPathWindow();
@@ -1185,6 +1313,8 @@ export function mountSurfCore(ctx, { kernelJudges } = {}) {
     const body = await readJsonBody(req);
     if (!validOrbit(body?.orbit)) return json(res,400,{ok:false,error:{code:'kernel.orbit.invalid',message:'在轨清单格式无效',hint:'刷新扩展列表后重试',retryable:true}});
     const out = await startKernel(body?.config ?? body, nexusUi, body?.orbit, body?.startSelectedModels===true);
+    // 手动启动过一次，就记成「以后也自动启动」。
+    if (out.ok) setKernelAutoStart(true);
     let httpStatus = out.ok ? 200 : 500;
     if (out.error?.code === 'kernel.start-judgments-failed') httpStatus = 503;
     json(res, httpStatus, withStartBlock(out));
@@ -1192,6 +1322,8 @@ export function mountSurfCore(ctx, { kernelJudges } = {}) {
 
   api('/surfcore-api/kernel/stop', 'POST', async (req, res) => {
     const out = await stopKernel();
+    // 手动停止等于「这次不要了」，下次打开 DSH 不再自动拉起。
+    if (out.ok) setKernelAutoStart(false);
     json(res, out.ok ? 200 : 503, withStartBlock(out));
   });
 
@@ -1282,6 +1414,39 @@ export function mountSurfCore(ctx, { kernelJudges } = {}) {
     },
   });
 
+  /* ── 内核随 DSH 启动 ─────────────────────────────────────────────────
+   * 语音模型由 SurfCore 托管进程（voice-models.json 里的 runtime.command），
+   * 只要内核起来，GPT-SoVITS 就跟着起来，不用另外开窗口、也不用手动点语音。
+   * 这里补上「内核自己起来」这一环：宿主启动完成后按上次的配置拉一次。
+   * 用户手动点停止内核，就不再自动启动，直到再次手动启动。
+   */
+  const AUTO_START_FILE = path.join(KERNEL_STATE_DIR, 'kernel-autostart.json');
+  const setKernelAutoStart = (enabled) => {
+    try {
+      fs.mkdirSync(KERNEL_STATE_DIR, { recursive: true });
+      fs.writeFileSync(AUTO_START_FILE, `${JSON.stringify({ enabled: Boolean(enabled) }, null, 2)}\n`, 'utf8');
+    } catch (error) {
+      ctx.logger?.warn?.('surfcore: 记录自动启动开关失败：' + (error?.message ?? error));
+    }
+  };
+  const kernelAutoStartEnabled = (() => {
+    try { return JSON.parse(fs.readFileSync(AUTO_START_FILE, 'utf8'))?.enabled !== false; }
+    catch { return true; }
+  })();
+  if (kernelAutoStartEnabled) {
+    // 晚一点再起：先让宿主把界面和其它插件装好，别抢启动时间。
+    const boot = setTimeout(async () => {
+      try {
+        if (kernelRuntime?.started) return;
+        const cfg = readKernelConfig(getVoiceModels().selected());
+        if (!cfg?.memory?.enabled && !cfg?.voice?.enabled) return;
+        await startKernel(cfg, nexusUi, undefined, true);
+      } catch (error) {
+        ctx.logger?.warn?.('surfcore: 内核自动启动失败，可在界面手动启动：' + (error?.message ?? error));
+      }
+    }, 8000);
+    boot.unref?.();
+  }
 
 }
 
