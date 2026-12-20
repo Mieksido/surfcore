@@ -63,3 +63,7 @@ test:audit              152/152
 - 桥接等待恢复 24×500ms；
 - 删除 `platforms.hideConsoles` 与 UI 开关；
 - 不涉及版本号/tag/发布。
+
+> 后续（2026-12-21）：3 秒/步在数万项的 `state/` 上会在 `/inheritance:r` 传播中途超时，
+> 留下空 DACL。现改为先显式授权整棵子树、再摘继承，已收紧则跳过；见
+> [`2026-12-21-state-acl-partial-timeout.md`](2026-12-21-state-acl-partial-timeout.md)。

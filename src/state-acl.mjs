@@ -19,10 +19,12 @@
 // 合并成一份实现，从结构上杜绝两份逻辑再次漂移。
 //
 // 正确顺序是四步，缺一不可：
-//   1. 目录上停止继承；
-//   2. 按 **SID** 删除宽松主体（不受系统显示语言影响）；
-//   3. 对**每一个**条目显式授权 —— 不带 (OI)(CI)，所以对文件同样有效；
+//   1. 对**每一个**条目显式授权 —— 不带 (OI)(CI)，所以对文件同样有效；
+//   2. 目录上停止继承；
+//   3. 按 **SID** 删除宽松主体（不受系统显示语言影响）；
 //   4. 给目录补一份可继承 ACE，让以后新建的文件自动拿到权限。
+// 1 必须在 2 前面：`/inheritance:r` 会传播到整棵子树，先摘继承、后授权的话，
+// 大目录中途超时就会留下「继承已清空、显式授权没写完」的空 DACL（2026-12-21）。
 // 最后自检由调用方按需做（{@link isHardened}）。
 
 import fs from 'node:fs';
@@ -30,6 +32,9 @@ import { spawnSync } from 'node:child_process';
 
 // Authenticated Users=S-1-5-11, BUILTIN\Users=S-1-5-32-545, Everyone=S-1-1-0
 const PERMISSIVE_SIDS = ['*S-1-5-11', '*S-1-5-32-545', '*S-1-1-0'];
+// /T 会同步遍历整棵子树。state/ 有五万多条时实测每个 /T 步骤约 135 秒；旧值 3000ms
+// 会在 /inheritance:r 传播到一半时 kill 掉 icacls（ETIMEDOUT），留下半成品空 DACL。
+const HARDEN_STEP_TIMEOUT_MS = 300000;
 
 /** icacls 的可执行封装（统一超时与隐藏窗口）。 */
 export function icacls(args, timeout = 30000) {
@@ -74,6 +79,8 @@ export function isHardened(target) {
  * @returns {{ok: boolean, detail: string}}
  */
 export function hardenDir(dir) {
+  // 已经收紧就不再重复扫数万项：启动时每次都跑既慢，超时后还会把安全页误报成未收紧。
+  if (isHardened(dir)) return { ok: true, detail: '已收紧' };
   if (process.platform !== 'win32') {
     try { fs.chmodSync(dir, 0o700); return { ok: true, detail: 'chmod 700' }; }
     catch (error) { return { ok: false, detail: error?.message ?? String(error) }; }
@@ -81,14 +88,14 @@ export function hardenDir(dir) {
   const user = process.env.USERNAME;
   if (!user) return { ok: false, detail: '无法确定当前用户名（%USERNAME% 为空）' };
   const steps = [
+    [dir, '/T', '/C', '/Q', '/grant', `${user}:F`, '/grant', 'SYSTEM:F', '/grant', 'Administrators:F'],
     [dir, '/inheritance:r', '/C', '/Q'],
     [dir, '/remove:g', ...PERMISSIVE_SIDS, '/T', '/C', '/Q'],
-    [dir, '/T', '/C', '/Q', '/grant', `${user}:F`, '/grant', 'SYSTEM:F', '/grant', 'Administrators:F'],
     [dir, '/Q', '/grant', `${user}:(OI)(CI)F`, '/grant', 'SYSTEM:(OI)(CI)F', '/grant', 'Administrators:(OI)(CI)F']
   ];
   for (const args of steps) {
-    // 启动路径不能为了 ACL 把控制台事件循环卡 30 秒/步；超时就明确失败，交给安全页手动重试。
-    const res = icacls(args, 3000);
+    // 第一步只加显式授权，不会破坏已有访问；先授权再摘继承，超时也最多是暂时没收紧。
+    const res = icacls(args, HARDEN_STEP_TIMEOUT_MS);
     const out = `${res.stdout ?? ''}${res.stderr ?? ''}`;
     if (res.error) return { ok: false, detail: res.error.message };
     // /C 会让 icacls 继续处理剩余文件、即使全失败退出码仍是 0，所以必须看输出。
@@ -133,9 +140,9 @@ export function manualDirCommand(dir) {
   if (process.platform !== 'win32') return `chmod -R go-rwx "${dir}"`;
   const d = `"${dir}"`;
   return [
+    `icacls ${d} /T /C /Q /grant "%USERNAME%:F" /grant "SYSTEM:F" /grant "Administrators:F"`,
     `icacls ${d} /inheritance:r /C /Q`,
     `icacls ${d} /remove:g "*S-1-5-11" "*S-1-5-32-545" "*S-1-1-0" /T /C /Q`,
-    `icacls ${d} /T /C /Q /grant "%USERNAME%:F" /grant "SYSTEM:F" /grant "Administrators:F"`,
     `icacls ${d} /Q /grant "%USERNAME%:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F" /grant "Administrators:(OI)(CI)F"`
   ].join('\n             ');
 }
